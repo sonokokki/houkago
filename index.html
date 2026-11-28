@@ -45,8 +45,11 @@
   .skill-icon, .ability-slot { position: relative; }
   .skill-icon.boosting, .ability-slot.boosting { border-color: #c7b4ff; box-shadow: inset 0 0 12px #b596ff3b; color: #e5d6ff; }
   .skill-icon i, .ability-slot i { position: absolute; inset: auto 2px 0; height: 2px; background: #c2a3ff; transform-origin: left; }
-  .ability-slot strong { font-weight: 500; }
-  .ability-slot em { color: #e5d6ff; font-style: normal; }
+  .ability-name { color: #e6e8ef; font-weight: 500; }
+  .ability-level { color: var(--muted); font: 10px ui-monospace, monospace; }
+  .ability-slot { grid-template-columns: auto 1fr; grid-template-rows: 12px 1fr; }
+  .ability-slot .ability-name { grid-area: 2 / 1 / 3 / -1; align-self: center; text-align: center; }
+  .ability-slot em { justify-self: end; color: #e5d6ff; font-style: normal; }
   .layout { display: grid; grid-template-columns: var(--battle-width) var(--battle-hud-width); }
   .guide-layout { grid-template-columns: var(--guide-columns); }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
@@ -86,6 +89,7 @@
   .offer-title { display: flex; align-items: center; gap: 5px; }
   .slot i { height: 2px; background: var(--weapon); transform-origin: left; }
   .slot i.ready { box-shadow: 0 0 6px var(--weapon); }
+  .ability-slot i { background: #c2a3ff; }
   .slot[role="button"] { cursor: pointer; }
   .slot[role="button"]:focus-visible { outline: 2px solid var(--mint); }
   .slot.drag-over { outline: 2px dashed var(--mint); }
@@ -102,6 +106,7 @@
   .upgrades { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .offer { min-height: 64px; padding: 6px; text-align: left; font-size: 12px; }
   .offer small { display: block; color: var(--muted); margin-top: 5px; }
+  .offer .ability-level { margin: 0 0 4px; }
   .offer[aria-pressed="true"] { border-color: var(--mint); background: #1d3738; }
   button:disabled { opacity: .5; cursor: default; }
   .offer .short-credit, button.short-credit { color: #ff9da8; opacity: 1; }
@@ -175,7 +180,7 @@
   .damage-track i { display: block; height: 100%; background: var(--weapon); }
   .damage-line output { text-align: right; }
   .result-abilities { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 9px 0 12px; }
-  .result-abilities span { padding: 5px 8px; background: #0e171e; font-size: 12px; min-height: 27px; }
+  .result-ability { display: grid; gap: 3px; align-content: start; min-height: 38px; padding: 5px 8px; background: #0e171e; font-size: 12px; }
   .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0; }
   .result-stats dl { margin-top: 8px; grid-template-columns: 1fr auto; gap: 5px 8px; font-size: 13px; }
   .result-stats dt { color: var(--muted); }
@@ -675,11 +680,22 @@
   skillIcons[2].append(boostMeter);
   const abilitySlots = Array.from({ length: 4 }, () => {
     const slot = document.createElement('div');
+    const [level, name] = abilityLabel();
     slot.className = 'slot ability-slot';
-    slot.append(document.createElement('strong'), document.createElement('em'), document.createElement('i'));
+    slot.append(level, document.createElement('em'), name, document.createElement('i'));
     get('ability-slots').append(slot);
     return slot;
   });
+
+  function abilityLabel(item, level) {
+    const label = document.createElement('small');
+    const name = document.createElement('strong');
+    label.className = 'ability-level';
+    name.className = 'ability-name';
+    label.textContent = item ? `Lv.${level}` : '';
+    name.textContent = item?.name ?? '';
+    return [label, name];
+  }
   const offers = [
     ...weapons.map((spec) => ({ ...spec, max: spec.max ?? weaponTuning.maxLevel, type: 'weapon' })),
     ...abilities.map((spec) => ({ ...spec, type: 'ability' })),
@@ -1855,7 +1871,7 @@
     get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
     for (const slot of abilitySlots) {
       const id = slot.dataset.ability;
-      const [, detail, meter] = slot.children;
+      const [, detail, , meter] = slot.children;
       const time = id === 'zanshin' || id === 'rage' ? game[id] : 0;
       const active = time > 0;
       slot.classList.toggle('boosting', active);
@@ -1878,7 +1894,9 @@
     const owned = Array.from(game.abilities.entries());
     abilitySlots.forEach((slot, i) => {
       const [id, level] = owned[i] ?? [];
-      slot.firstElementChild.textContent = id ? `${abilitySpecs[id].name} Lv.${level}` : '';
+      const [label, , name] = slot.children;
+      label.textContent = id ? `Lv.${level}` : '';
+      name.textContent = id ? abilitySpecs[id].name : '';
       slot.title = id ? abilitySpecs[id].text : '';
       slot.dataset.ability = id ?? '';
       const interactive = screen === 'shop' && Boolean(id);
@@ -1940,9 +1958,12 @@
     }));
     const owned = [...game.abilities];
     get('result-abilities').replaceChildren(...abilitySlots.map((_, index) => {
-      const cell = document.createElement('span');
+      const cell = document.createElement('div');
       const [id, level] = owned[index] ?? [];
-      cell.textContent = id ? `${abilitySpecs[id].name} Lv.${level}` : '—';
+      const [label, name] = abilityLabel(abilitySpecs[id], level);
+      cell.className = 'result-ability';
+      if (!id) name.textContent = '—';
+      cell.append(label, name);
       return cell;
     }));
     get('result-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
@@ -2165,8 +2186,15 @@
     button.disabled = disabled;
     const title = document.createElement('span');
     title.className = 'offer-title';
-    if (item?.type === 'weapon') title.append(weaponIcon(item.id));
-    title.append(item?.name ?? '—');
+    if (item?.type === 'ability') {
+      const level = itemLevel(item) + Number(!disabled);
+      const [label, name] = abilityLabel(item, level);
+      button.append(label);
+      title.append(name);
+    } else {
+      if (item?.type === 'weapon') title.append(weaponIcon(item.id));
+      title.append(item?.name ?? '—');
+    }
     button.append(title, detail);
     detail.textContent = tag;
     detail.classList.toggle('short-credit', shortCredit);
@@ -3345,7 +3373,7 @@
       get('guide-title').textContent = title;
       renderParagraphs(get('guide-text'), paragraphs);
       get('guide-demo').setAttribute('aria-label', guidePage === 5 ?
-        '通貨を自機に引き寄せ、ショップで武器を買ってレベルを上げる様子' :
+        '通貨を自機に引き寄せ、ショップで武器を強化し、所持品を確認する様子' :
         '通常戦からショップ、ボス戦へ進み、残金を次の周回に持ち越す流れ');
       guideDemoStart = performance.now();
       drawGuideDemo(0);
@@ -3407,9 +3435,19 @@
     demoFrame(target, 30, 94, 223, 123, !bought);
     demoLabel(target, '速射砲', 48, 130, 23);
     demoLabel(target, bought ? '購入済み' : `◇ ${demoPrice}`, 48, 184, 21, '#f7ca79');
-    demoFrame(target, 280, 94, 250, 123, bought);
-    demoLabel(target, 'WEAPONS', 298, 126, 18, '#a6bcc6');
-    demoLabel(target, current ? `速射砲 Lv.${current}` : '空き枠', 298, 172, 23, '#80edd3');
+    demoFrame(target, 280, 94, 250, 171, bought);
+    demoLabel(target, 'WEAPONS', 298, 117, 14, '#a6bcc6');
+    demoLabel(target, current ? `速射砲 Lv.${current}` : '空き枠', 298, 140, 17, '#80edd3');
+    demoLabel(target, 'ABILITIES', 298, 164, 14, '#a6bcc6');
+    for (let i = 0; i < 4; i += 1) {
+      const x = 298 + i % 2 * 111;
+      const y = 173 + Math.floor(i / 2) * 40;
+      demoFrame(target, x, y, 102, 34, false);
+      if (i === 0) {
+        demoLabel(target, 'Lv.1', x + 5, y + 12, 10, '#a6bcc6');
+        demoLabel(target, abilitySpecs.dodgeCt.name, x + 5, y + 28, 13, '#e6e8ef');
+      }
+    }
     demoLabel(target, bought ? step === 1 ? 'NEW' : 'LEVEL UP!' : 'BUY', 31, 266, 24, '#80edd3');
   }
 

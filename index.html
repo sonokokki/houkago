@@ -22,7 +22,16 @@
   #play:has(> .guide-layout) .top { display: grid; grid-template-columns: var(--guide-columns); grid-template-rows: 18px 28px; gap: 0; padding: 8px 0; }
   #play:has(> .guide-layout) .play-vitals { grid-area: 1 / 1 / 3 / 2; display: flex; align-items: center; gap: 12px; padding-inline: 8px; }
   #play:has(> .guide-layout) #mode { grid-area: 1 / 2; text-align: right; padding-inline: 18px; }
-  #guide-exit { grid-area: 2 / 2; justify-self: end; margin-inline-end: 18px; padding: 4px 8px; font-size: 11px; white-space: nowrap; }
+  #play-tools, .header-actions { display: flex; align-items: center; gap: 8px; }
+  #play:has(> .guide-layout) .top { grid-template-rows: 18px 30px; }
+  #play:has(> .guide-layout) #play-tools { grid-area: 2 / 2; justify-self: end; margin-inline-end: 8px; }
+  #guide-exit { padding: 4px 8px; font-size: 11px; white-space: nowrap; }
+  .fullscreen-toggle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; }
+  .fullscreen-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .fullscreen-toggle[aria-pressed="false"] .exit-fullscreen,
+  .fullscreen-toggle[aria-pressed="true"] .enter-fullscreen { display: none; }
+  #briefing { position: relative; }
+  #briefing > .fullscreen-toggle, #paused > .fullscreen-toggle { position: absolute; top: 8px; right: 8px; }
   .guide-control-reserved { visibility: hidden; }
   #play:has(> .guide-layout) #dodge { flex: none; }
   #play:has(> .guide-layout) .special-hud { min-width: 0; }
@@ -231,7 +240,8 @@
   :root[data-display="mobile"] main:has(> #play[data-view="play"]:not([hidden]) > #play-layout:not(.guide-layout)) {
     width: min(100%, calc((var(--phone-height) - 2px) * 16 / 9 + 2px));
   }
-  :root[data-display="mobile"] #play { position: relative; --guide-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  :root[data-display="mobile"] #play { position: relative; container-type: inline-size; --guide-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  :root[data-display="mobile"] .guide-layout { --guide-stick-gutter: clamp(20px, 6cqw, 48px); padding-inline-start: var(--guide-stick-gutter); }
   :root[data-display="mobile"] #play-layout:not(.guide-layout) #field { height: auto; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .layout { display: block; }
   :root[data-display="mobile"] #field { touch-action: none; }
@@ -249,9 +259,10 @@
     justify-content: flex-start;
   }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #mode { display: none; }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #pause {
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #play-tools {
     position: absolute; top: 6px; right: 6px; pointer-events: auto;
   }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #play-tools:empty { display: none; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .special-hud { margin-left: 0; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .health .bar { width: clamp(46px, 14vw, 110px); }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .special-hud .bar { width: clamp(32px, 9vw, 80px); }
@@ -263,7 +274,7 @@
     background: none; border: 0; padding: 7px 6px 0 0;
   }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit {
-    height: 27px; margin-right: 53px; text-align: right;
+    height: 27px; margin-right: 88px; text-align: right;
   }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit > .label { display: none; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #weapon-hud { margin-top: 37px; }
@@ -285,14 +296,24 @@
   :root[data-display="mobile"] #play[data-view="play"] #touch-zone {
     display: block; position: absolute; inset: 0 50% 0 0; touch-action: none; user-select: none;
   }
+  :root[data-display="mobile"] #play[data-view="play"] .guide-layout #touch-zone {
+    inset-inline-start: calc(-1 * var(--guide-stick-gutter));
+    --fixed-stick-x: calc(var(--guide-stick-gutter) + .91cqw);
+    --fixed-stick-y: 77.39%;
+  }
   .touch-stick { position: absolute; left: var(--stick-x, 52px); top: var(--stick-y, calc(100% - 52px));
     pointer-events: none; width: 96px; height: 96px; transform: translate(-50%, -50%); border: 1px solid #71899f; border-radius: 50%;
     background: rgb(32 49 68 / 70%); display: grid; place-items: center; }
+  .guide-layout .touch-stick { left: var(--stick-x, var(--fixed-stick-x)); top: var(--stick-y, var(--fixed-stick-y)); }
   .touch-stick i { width: 32px; height: 32px; border-radius: 50%; background: #526b80; transform: translate(var(--axis-x, 0px), var(--axis-y, 0px)); }
   #touch-zone[data-floating]:not([data-active]) .touch-stick { opacity: .45; }
   :root[data-display="mobile"] #play[data-view="play"] #touch-dodge {
-    display: block; position: absolute; right: 7px; bottom: 8px; z-index: 2; min-width: 59px; min-height: 38px;
+    display: block; border-radius: 50%; width: min(11.82cqw, calc(var(--phone-height) * .26)); aspect-ratio: 1;
+    padding: 0; pointer-events: auto;
   }
+  :root[data-display="mobile"] #weapon-hud:has(#touch-dodge:not([hidden])) #slots { margin-block-end: 1.14cqw; }
+  :root[data-display="mobile"] #weapon-hud #touch-dodge { margin-inline-start: auto; }
+  :root[data-display="mobile"] .guide-layout #touch-dodge { position: absolute; right: 7px; bottom: 8px; z-index: 2; }
   :root[data-display="mobile"] #touch-dodge[aria-disabled="true"] { opacity: .58; }
   :root[data-display="mobile"] #play[data-view="play"] .field:has(#paused:not([hidden])) ~ aside { pointer-events: none; }
   :root[data-display="mobile"] .pause-sheet { z-index: 5; padding: 6px; }
@@ -322,15 +343,7 @@
   :root[data-display="mobile"] .choice { min-height: 0; }
   :root[data-display="mobile"] :is(#briefing, #select, .result) { max-height: var(--phone-height); overflow: auto; }
   :root[data-display="mobile"] .result { aspect-ratio: auto; }
-  :root[data-display="mobile"] main:fullscreen {
-    display: grid; place-items: center; max-width: none; background: #080e14;
-    padding: calc(env(safe-area-inset-top, 0px) + 6px) calc(env(safe-area-inset-right, 0px) + 6px)
-      calc(env(safe-area-inset-bottom, 0px) + 6px) calc(env(safe-area-inset-left, 0px) + 6px);
-  }
-  :root[data-display="mobile"] main:fullscreen > section { width: 100%; }
-  :root[data-display="mobile"] main:fullscreen > #play[data-view="play"]:not(:has(> .guide-layout)) {
-    width: min(100%, calc((var(--phone-height) - 2px) * 16 / 9 + 2px));
-  }
+  :root:fullscreen { background: #080e14; }
   :root[data-display="mobile"] main:has(> #play:not([hidden]) > .guide-layout) { width: min(100%, calc((var(--phone-height) - 95px) * 2.96)); }
   :root[data-display="mobile"] .guide-layout > aside { block-size: auto; min-height: 0; border-top: 0; border-left: 1px solid var(--line); padding: 8px; }
   :root[data-display="mobile"] #play:has(> .guide-layout) .top { grid-template-rows: 14px 22px; padding: 3px 0; }
@@ -359,8 +372,7 @@
         <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span><span id="ring-callout" hidden>回避ゲージ</span></div>
         <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
       </div>
-      <button id="guide-exit" type="button" hidden>RETURN TO PAUSE</button>
-      <button id="pause" type="button" hidden>PAUSE</button>
+      <div id="play-tools"><button id="guide-exit" type="button" hidden>RETURN TO PAUSE</button><button id="pause" type="button" hidden>PAUSE</button></div>
     </header>
     <div class="layout" id="play-layout">
       <div class="field">
@@ -374,12 +386,11 @@
         <div id="guide-weapon-controls"></div>
         <div id="touch-zone" aria-hidden="true" hidden><div class="touch-stick"><i></i></div></div>
         <button id="touch-dodge" type="button" hidden>回避</button>
-        <div class="sheet" id="guide-resume-sheet" hidden><button id="guide-resume" type="button" class="primary">RESUME</button></div>
+        <div class="sheet" id="guide-resume-sheet" hidden><button id="guide-resume" type="button" class="primary">CONTINUE</button></div>
         <div class="sheet pause-sheet" id="paused" role="dialog" aria-label="ポーズ" hidden>
           <div class="pause-panel" id="pause-menu">
-            <h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button>
+            <h2>PAUSED</h2><button type="button" class="primary" id="resume">BACK TO GAME</button>
             <button type="button" id="pause-guide">GUIDE</button><button type="button" id="pause-settings">SETTINGS</button>
-            <button type="button" id="fullscreen" hidden>全画面</button>
             <button type="button" class="danger" id="pause-end">END RUN</button>
             <div id="pause-abilities"><span class="label">ABILITIES</span><p id="pause-ability-list"></p></div>
           </div>
@@ -441,6 +452,9 @@
     <nav class="guide-footer" id="practice-nav" hidden><button type="button" id="practice-back">← BACK</button><div class="guide-dots" id="practice-dots"></div><div class="guide-footer-actions"><button type="button" id="reset">RESET</button><button type="button" class="primary" id="next">NEXT →</button></div></nav>
   </section>
   <section id="briefing" class="panel" hidden>
+    <button type="button" class="fullscreen-toggle" id="fullscreen" aria-label="全画面表示" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="enter-fullscreen" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path class="exit-fullscreen" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></svg>
+    </button>
     <div class="guide-cover" id="guide-cover">
       <canvas id="guide-ship" width="120" height="68" aria-hidden="true"></canvas>
       <span class="label">HOW TO PLAY</span><h1>操作ガイド</h1>
@@ -449,7 +463,7 @@
     <nav><button type="button" disabled>← BACK</button><div class="guide-dots" id="guide-dots"></div><button type="button" id="guide-cover-exit" hidden>RETURN TO PAUSE</button><button type="button" id="start">NEXT →</button></nav>
   </section>
   <section id="select" class="panel" hidden>
-    <header class="select-head"><h2>初期武器を選択</h2><div><span class="label">CARRYOVER CREDIT</span><output class="credits" id="initial-credit"></output></div></header>
+    <header class="select-head"><h2>初期武器を選択</h2><div class="header-actions"><div><span class="label">CARRYOVER CREDIT</span><output class="credits" id="initial-credit"></output></div></div></header>
     <div class="choices" id="choices"></div>
     <div class="initial-summary"><h3 id="initial-name"></h3><dl class="detail-rows" id="initial-detail"></dl></div>
     <nav class="select-foot"><button type="button" id="select-back">← BACK</button><button type="button" id="launch" class="primary">START →</button></nav>
@@ -457,7 +471,7 @@
   <section id="result" class="panel result" hidden>
     <header class="result-head">
       <div><span class="label" id="result-phase"></span><h2 id="result-heading"></h2></div>
-      <div><span class="label">プレイ時間</span> <output id="result-time"></output></div>
+      <div class="header-actions"><div><span class="label">プレイ時間</span> <output id="result-time"></output></div></div>
     </header>
     <div class="result-main">
       <div class="result-card"><span class="label">WEAPON DAMAGE</span><ol class="damage-list" id="result-damage"></ol></div>
@@ -5160,11 +5174,34 @@
     if (practiceWeapons && weaponHud.parentElement !== mobileWeaponHud) mobileWeaponHud.append(weaponHud);
     else if (!practiceWeapons && weaponHud.parentElement === mobileWeaponHud) get('extras').before(weaponHud);
     touchZone.hidden = !active;
-    get('touch-dodge').hidden = !active || (game.practice && game.lesson < 3);
+    const dodgeControl = get('touch-dodge');
+    const dodgeInField = screen === 'play' && game.practice;
+    const dodgeAnchor = dodgeInField ? touchZone : get('slots');
+    if (dodgeAnchor.nextElementSibling !== dodgeControl) dodgeAnchor.after(dodgeControl);
+    dodgeControl.hidden = !active || (dodgeInField && game.lesson < 3);
     get('guide-resume-sheet').hidden = !mobile || !guideSuspended || portrait || document.hidden;
-    get('fullscreen').hidden = !mobile || !document.fullscreenEnabled || !gameShell.requestFullscreen;
-    get('fullscreen').textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
+    syncFullscreenControl();
     updateMobileTargets();
+  }
+
+  function syncFullscreenControl() {
+    const button = get('fullscreen');
+    const paused = screen === 'play' && !game.practice && game.paused;
+    const host = paused ? get('paused') : {
+      play: get('play-tools'),
+      guide: get('play-tools'),
+      shop: get('shop').querySelector('header'),
+      briefing: get('briefing'),
+      select: get('select').querySelector('.header-actions'),
+      result: get('result').querySelector('.header-actions'),
+    }[screen];
+    if (button.parentElement !== host) host.append(button);
+    const active = Boolean(document.fullscreenElement);
+    const label = active ? '全画面表示を終了' : '全画面表示';
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.disabled = !document.fullscreenEnabled || !document.documentElement.requestFullscreen || !document.exitFullscreen;
   }
 
   function updateMobileTargets() {
@@ -5254,7 +5291,7 @@
     syncMobileView();
   };
   get('fullscreen').onclick = () => {
-    const change = document.fullscreenElement ? document.exitFullscreen() : gameShell.requestFullscreen();
+    const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     change.catch(() => {});
   };
   document.addEventListener('fullscreenchange', refreshMobileMode);
@@ -5286,8 +5323,9 @@
     if (!mobileCombat() || touchMove || event.button !== 0) return;
     const bounds = touchZone.getBoundingClientRect();
     const floating = settings.stick === 'floating';
-    const x = floating ? event.clientX : bounds.left + touchTuning.radius + 4;
-    const y = floating ? event.clientY : bounds.bottom - touchTuning.radius - 4;
+    const stick = touchZone.firstElementChild.getBoundingClientRect();
+    const x = floating ? event.clientX : stick.left + stick.width / 2;
+    const y = floating ? event.clientY : stick.top + stick.height / 2;
     if (!floating && Math.hypot(event.clientX - x, event.clientY - y) > touchTuning.radius) return;
     touchMove = { id: event.pointerId, x, y, dx: 0, dy: 0 };
     touchZone.dataset.active = '';

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>houkago</title>
 <style>
   :root { color-scheme: dark; --line: #2a3d48; --ink: #deebe9; --muted: #98b0b6; --mint: #80edd3; --gold: #f7ca79;
@@ -215,9 +215,142 @@
     #reset { width: 64px; }
     #next { width: 120px; }
   }
+  #touch-zone, #touch-dodge, #guide-resume-sheet, #orientation-notice, #mobile-buffs, #pause-abilities,
+  #mobile-field-label, #guide-weapon-controls { display: none; }
+  :root[data-display="mobile"] {
+    --phone-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12px);
+  }
+  :root[data-display="mobile"] body {
+    min-height: 100dvh;
+    padding: calc(env(safe-area-inset-top, 0px) + 6px) calc(env(safe-area-inset-right, 0px) + 6px)
+      calc(env(safe-area-inset-bottom, 0px) + 6px) calc(env(safe-area-inset-left, 0px) + 6px);
+    font-size: 13px;
+  }
+  :root[data-display="mobile"] main { min-width: 0; width: 100%; max-width: 1120px; }
+  :root[data-display="mobile"] main:has(> #play[data-view="shop"]:not([hidden]) > #play-layout) { width: 100%; }
+  :root[data-display="mobile"] main:has(> #play[data-view="play"]:not([hidden]) > #play-layout:not(.guide-layout)) {
+    width: min(100%, calc((var(--phone-height) - 2px) * 16 / 9 + 2px));
+  }
+  :root[data-display="mobile"] #play { position: relative; --guide-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  :root[data-display="mobile"] #play-layout:not(.guide-layout) #field { height: auto; }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .layout { display: block; }
+  :root[data-display="mobile"] #field { touch-action: none; }
+  :root[data-display="mobile"] #field:focus { outline: 0; }
+  :root[data-display="mobile"] #play[data-view="play"] #mobile-field-label:not(:empty) {
+    position: absolute; left: 108px; bottom: 8px; display: block; font: 11px ui-monospace, monospace;
+    color: #a6bcc6; background: #0b131caf; padding: 2px 4px; pointer-events: none;
+    outline: 1.5px solid rgb(229 194 119 / var(--feedback, 0));
+  }
+  :root[data-display="mobile"] #guide-weapon-controls:not(:empty) {
+    display: block; position: absolute; top: 10px; right: 6px; width: min(42%, 140px); z-index: 2;
+  }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .top {
+    position: absolute; z-index: 2; inset: 0 0 auto; min-height: 30px; border: 0; padding: 8px 8px 0; pointer-events: none;
+    justify-content: flex-start;
+  }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #mode { display: none; }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #pause {
+    position: absolute; top: 6px; right: 6px; pointer-events: auto;
+  }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .special-hud { margin-left: 0; }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .health .bar { width: clamp(46px, 14vw, 110px); }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .special-hud .bar { width: clamp(32px, 9vw, 80px); }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #skill-icons {
+    position: absolute; top: 36px; right: 6px; pointer-events: auto; display: flex; gap: 4px;
+  }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #play-aside {
+    position: absolute; inset: 0 0 auto auto; width: clamp(125px, 24%, 168px); z-index: 1; pointer-events: none;
+    background: none; border: 0; padding: 7px 6px 0 0;
+  }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit {
+    height: 27px; margin-right: 53px; text-align: right;
+  }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit > .label { display: none; }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #weapon-hud { margin-top: 37px; }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #extras { display: none; }
+  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #mobile-buffs {
+    display: block; position: absolute; z-index: 1; top: 35px; left: 8px; color: #f0ce83; font-size: 11px; pointer-events: none;
+  }
+  :root[data-display="mobile"] #play[data-view="play"] .weapon-slot { pointer-events: auto; }
+  :root[data-display="mobile"] #play[data-view="play"] .slot-key { visibility: hidden; }
+  :root[data-display="mobile"] #play[data-view="play"] :is(.weapon-slot, .skill-icon, #pause, #touch-dodge) {
+    touch-action: none; user-select: none; background: rgb(24 38 49 / 70%);
+  }
+  :root[data-display="mobile"] #play[data-view="play"] .skill-icon { min-width: 35px; min-height: 30px; justify-content: center; }
+  :root[data-display="mobile"] .slots { gap: 3px; margin: 3px 0; }
+  :root[data-display="mobile"] .slot { height: 38px; padding: 3px; }
+  :root[data-display="mobile"] .slot .weapon-icon { width: 18px; height: 18px; }
+  :root[data-display="mobile"] .credits { font-size: 14px; margin: 2px 0; }
+  :root[data-display="mobile"] button { padding: 4px 8px; font-size: 12px; }
+  :root[data-display="mobile"] #play[data-view="play"] #touch-zone {
+    display: block; position: absolute; inset: 0 50% 0 0; touch-action: none; user-select: none;
+  }
+  .touch-stick { position: absolute; left: var(--stick-x, 52px); top: var(--stick-y, calc(100% - 52px));
+    pointer-events: none; width: 96px; height: 96px; transform: translate(-50%, -50%); border: 1px solid #71899f; border-radius: 50%;
+    background: rgb(32 49 68 / 70%); display: grid; place-items: center; }
+  .touch-stick i { width: 32px; height: 32px; border-radius: 50%; background: #526b80; transform: translate(var(--axis-x, 0px), var(--axis-y, 0px)); }
+  #touch-zone[data-floating]:not([data-active]) .touch-stick { opacity: .45; }
+  :root[data-display="mobile"] #play[data-view="play"] #touch-dodge {
+    display: block; position: absolute; right: 7px; bottom: 8px; z-index: 2; min-width: 59px; min-height: 38px;
+  }
+  :root[data-display="mobile"] #touch-dodge[aria-disabled="true"] { opacity: .58; }
+  :root[data-display="mobile"] #play[data-view="play"] .field:has(#paused:not([hidden])) ~ aside { pointer-events: none; }
+  :root[data-display="mobile"] .pause-sheet { z-index: 5; padding: 6px; }
+  :root[data-display="mobile"] #pause-abilities { display: block; }
+  :root[data-display="mobile"] .pause-panel { max-width: 100%; gap: 4px; padding: 8px; }
+  :root[data-display="mobile"] #pause-abilities p { font-size: 11px; overflow-wrap: anywhere; }
+  :root[data-display="mobile"] #play[data-view="shop"] > .top { min-height: 34px; padding: 3px 9px; }
+  :root[data-display="mobile"] #play[data-view="shop"] .layout {
+    grid-template-columns: minmax(0, 1fr) clamp(110px, 24%, 200px); height: calc(var(--phone-height) - 36px);
+  }
+  :root[data-display="mobile"] #play[data-view="shop"] :is(.field, #play-aside, .shop) { height: 100%; min-height: 0; }
+  :root[data-display="mobile"] #play[data-view="shop"] #play-aside { padding: 6px; overflow: auto; }
+  :root[data-display="mobile"] #play[data-view="shop"] .weapon-slot { touch-action: none; user-select: none; }
+  :root[data-display="mobile"] .shop { grid-template-rows: auto minmax(0, 1fr) auto; gap: 5px; padding: 6px; }
+  :root[data-display="mobile"] .shop > div:first-of-type { overflow: auto; }
+  :root[data-display="mobile"] .stock, :root[data-display="mobile"] .upgrades { gap: 3px; margin: 3px 0; }
+  :root[data-display="mobile"] .offer { min-height: 34px; padding: 3px; font-size: 10px; }
+  :root[data-display="mobile"] .offer .weapon-icon { width: 15px; height: 15px; }
+  :root[data-display="mobile"] .preview { min-height: 0; grid-template-rows: 34px auto minmax(0,1fr) 26px; gap: 3px; padding: 4px; }
+  :root[data-display="mobile"] .preview h2 { font-size: 12px; margin: 0; }
+  :root[data-display="mobile"] .preview-media { width: min(100%, 210px); }
+  :root[data-display="mobile"] .detail-rows > div { padding: 3px 0; }
+  :root[data-display="mobile"] .detail-rows :is(dt, dd) { font-size: 10px; }
+  :root[data-display="mobile"] #shop-status { min-block-size: 1lh; font-size: 10px; }
+  :root[data-display="mobile"] .panel { padding: 8px; }
+  :root[data-display="mobile"] .choices { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; margin: 8px 0; }
+  :root[data-display="mobile"] .choice { min-height: 0; }
+  :root[data-display="mobile"] :is(#briefing, #select, .result) { max-height: var(--phone-height); overflow: auto; }
+  :root[data-display="mobile"] .result { aspect-ratio: auto; }
+  :root[data-display="mobile"] main:fullscreen {
+    display: grid; place-items: center; max-width: none; background: #080e14;
+    padding: calc(env(safe-area-inset-top, 0px) + 6px) calc(env(safe-area-inset-right, 0px) + 6px)
+      calc(env(safe-area-inset-bottom, 0px) + 6px) calc(env(safe-area-inset-left, 0px) + 6px);
+  }
+  :root[data-display="mobile"] main:fullscreen > section { width: 100%; }
+  :root[data-display="mobile"] main:fullscreen > #play[data-view="play"]:not(:has(> .guide-layout)) {
+    width: min(100%, calc((var(--phone-height) - 2px) * 16 / 9 + 2px));
+  }
+  :root[data-display="mobile"] main:has(> #play:not([hidden]) > .guide-layout) { width: min(100%, calc((var(--phone-height) - 95px) * 2.96)); }
+  :root[data-display="mobile"] .guide-layout > aside { block-size: auto; min-height: 0; border-top: 0; border-left: 1px solid var(--line); padding: 8px; }
+  :root[data-display="mobile"] #play:has(> .guide-layout) .top { grid-template-rows: 14px 22px; padding: 3px 0; }
+  :root[data-display="mobile"] #play:has(> .guide-layout) .play-vitals { grid-area: 1 / 1 / 3 / 2; }
+  :root[data-display="mobile"] #play:has(> .guide-layout) #mode { grid-area: 1 / 2; }
+  :root[data-display="mobile"] #play:has(> .guide-layout) #guide-exit { grid-area: 2 / 2; }
+  :root[data-display="mobile"] .guide-footer { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); padding: 4px 8px; }
+  :root[data-display="mobile"] .guide-footer .guide-dots { grid-area: 1 / 2; }
+  :root[data-display="mobile"] #practice-back { grid-area: 1 / 1; }
+  :root[data-display="mobile"] .guide-footer-actions { grid-area: 1 / 3; }
+  :root[data-display="mobile"] .guide-footer button { height: 30px; }
+  :root[data-display="mobile"] #guide-resume-sheet:not([hidden]) { display: grid; z-index: 6; }
+  :root[data-display="mobile"][data-portrait] #orientation-notice {
+    position: fixed; inset: 0; z-index: 12; display: grid; place-content: center; text-align: center; background: #080e14; padding: 18px;
+  }
+  :root[data-display="mobile"][data-portrait] body { overflow: hidden; }
 </style>
 </head>
 <body>
+<div id="orientation-notice" role="status">端末を横向きにしてプレイしてください。</div>
 <main>
   <section id="play">
     <header class="top">
@@ -236,11 +369,19 @@
         <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
         <div class="transport-warning" id="transport-warning" role="status" hidden>BONUS TARGET</div>
         <div class="battle-banner" id="battle-banner" hidden><span class="label" id="banner-detail"></span><strong id="banner-title"></strong></div>
+        <div id="mobile-buffs" aria-label="発動中のバフ"></div>
+        <span id="mobile-field-label"></span>
+        <div id="guide-weapon-controls"></div>
+        <div id="touch-zone" aria-hidden="true" hidden><div class="touch-stick"><i></i></div></div>
+        <button id="touch-dodge" type="button" hidden>回避</button>
+        <div class="sheet" id="guide-resume-sheet" hidden><button id="guide-resume" type="button" class="primary">RESUME</button></div>
         <div class="sheet pause-sheet" id="paused" role="dialog" aria-label="ポーズ" hidden>
           <div class="pause-panel" id="pause-menu">
             <h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button>
             <button type="button" id="pause-guide">GUIDE</button><button type="button" id="pause-settings">SETTINGS</button>
+            <button type="button" id="fullscreen" hidden>全画面</button>
             <button type="button" class="danger" id="pause-end">END RUN</button>
+            <div id="pause-abilities"><span class="label">ABILITIES</span><p id="pause-ability-list"></p></div>
           </div>
           <div class="pause-panel" id="settings" hidden>
             <h2>SETTINGS</h2>
@@ -250,6 +391,8 @@
               <label>画面揺れ <select id="set-shake"><option value="off">OFF</option><option value="weak">弱</option><option value="standard" selected>標準</option><option value="strong">強</option></select></label>
               <label>エフェクト軽減 <input type="checkbox" id="set-reduced"></label>
               <label>ダメージ数値表示 <input type="checkbox" id="set-damage"></label>
+              <label>表示モード <select id="set-display"><option value="auto">自動</option><option value="pc">PC</option><option value="mobile">スマホ</option></select></label>
+              <label>スティック <select id="set-stick"><option value="floating">フローティング</option><option value="fixed">固定</option></select></label>
             </div>
             <button type="button" id="settings-back">← BACK</button>
           </div>
@@ -759,7 +902,7 @@
   let starterChoices = [];
   let selectedStarter = 0;
   let starterPreviewStart = 0;
-  const settings = { master: .65, se: .75, shake: 'standard', reduced: false, damage: true };
+  const settings = { master: .65, se: .75, shake: 'standard', reduced: false, damage: true, display: 'auto', stick: 'floating' };
   const audio = { context: null, failed: false, buffers: new Map(), active: [], last: new Map() };
   const audioTuning = {
     voices: 12, replaceFade: .01, peak: .9, rate: 44100,
@@ -1170,7 +1313,10 @@
     slot.className = 'slot weapon-slot';
     icon.className = 'slot-icon';
     level.className = 'slot-level';
-    slot.append(document.createTextNode(key), icon, level, document.createElement('i'));
+    const label = document.createElement('span');
+    label.className = 'slot-key';
+    label.textContent = key;
+    slot.append(label, icon, level, document.createElement('i'));
     get('slots').append(slot);
     return slot;
   });
@@ -1190,7 +1336,10 @@
 
   function show(id, focusId) {
     stopCombatSounds();
+    releaseTouchInput();
+    guideSuspended = false;
     screen = id;
+    get('play').dataset.view = id;
     const shopping = id === 'shop';
     const guideDemo = id === 'guide';
     for (const name of screens) get(name).hidden = name !== (shopping || guideDemo ? 'play' : id);
@@ -1199,6 +1348,7 @@
     get('guide-demo').hidden = !guideDemo;
     get('boss-hp').hidden = id !== 'play' || !isBossPhase();
     keys.clear();
+    refreshMobileMode();
     get(focusId).focus({ preventScroll: focusId === 'field' });
   }
 
@@ -1625,8 +1775,7 @@
     return game.sp >= skills[index].cost && (index !== 2 || game.boost === 0);
   }
 
-  function useSkill() {
-    const i = game.skill;
+  function useSkill(i = game.skill) {
     if (!skillReady(i)) return;
     sound(['heal', 'shock', 'boost'][i]);
     game.sp -= skills[i].cost;
@@ -1797,8 +1946,8 @@
 
   function movePlayer(dt) {
     const p = game.player;
-    const dx = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
-    const dy = Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
+    const dx = touchMove ? touchMove.dx : Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+    const dy = touchMove ? touchMove.dy : Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
     const length = Math.hypot(dx, dy) || 1;
     const speed = tuning.speed * (p.dodge > 0 ? 1 + abilityEffect('dash') / 100 : 1);
     p.x = clamp(p.x + dx / length * speed * dt, 18, width - 22);
@@ -2625,6 +2774,7 @@
   }
 
   function updateHud() {
+    updateMobileHud();
     get('sp').style.setProperty('--feedback', game.feedback.sp / feedbackTuning.sp);
     get('credit').style.setProperty('--feedback', game.feedback.coin / feedbackTuning.coin);
     const { hp, charge } = game.player;
@@ -2655,7 +2805,7 @@
     const subs = subWeapons();
     slots.forEach((slot, index) => {
       const weapon = game.loadout[index];
-      const [icon, level, meter] = slot.children;
+      const [, icon, level, meter] = slot.children;
       slot.classList.toggle('active', weapon === game.main);
       slot.classList.toggle('sub', subs.includes(weapon));
       slot.style.setProperty('--weapon', weapon?.spec.color || 'transparent');
@@ -2700,6 +2850,8 @@
 
   function updateInventory() {
     const owned = Array.from(game.abilities.entries());
+    get('pause-ability-list').textContent = owned.length
+      ? owned.map(([id, level]) => `${abilitySpecs[id].name} Lv.${level}`).join('　') : '—';
     abilitySlots.forEach((slot, i) => {
       const [id, level] = owned[i] ?? [];
       const [label, , name] = slot.children;
@@ -2930,7 +3082,7 @@
     };
     if (kind === 'final-defeat' && game.transition.time >= shakeTuning.defeatTiming.df.core) labels[kind] = ['', 'GAME CLEAR'];
     const banner = get('battle-banner');
-    banner.hidden = !(kind in labels) || (kind === 'warning' && game.transition.time >= bossIntro.warning) ||
+    banner.hidden = screen === 'shop' || !(kind in labels) || (kind === 'warning' && game.transition.time >= bossIntro.warning) ||
       (kind === 'game-over' && game.transition.time < 1.5);
     if (banner.hidden) return;
     banner.classList.toggle('danger', kind === 'warning' || kind === 'game-over');
@@ -4439,7 +4591,7 @@
     ctx.fillStyle = '#92aab1';
     const remaining = Math.max(0, Math.ceil(phaseDurations[sector()] - game.time));
     const clock = formatClock(remaining);
-    if (game.practice) {
+    if (game.practice && !mobileDisplay()) {
       const credit = `CREDIT ◇ ${game.credits}`;
       if (game.feedback.coin > 0) {
         ctx.strokeStyle = `rgb(229 194 119 / ${game.feedback.coin / feedbackTuning.coin})`;
@@ -4448,7 +4600,9 @@
       }
       ctx.fillText(credit, 17, height - 18);
     }
-    else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${game.finishing !== null ? 'FINISHING' : clock}`, 17, height - 18);
+    else if (!game.practice && !mobileDisplay() && !isBossPhase()) {
+      ctx.fillText(`PHASE ${phaseLabel()}  /  ${game.finishing !== null ? 'FINISHING' : clock}`, 17, height - 18);
+    }
   }
 
   function drawBossBeams() {
@@ -4519,7 +4673,7 @@
     const boost = game.boost > 0;
     if (boost || game.zanshin > 0 || game.rage > 0) {
       const count = boost ? 3 : 2;
-      const rotation = game.playTime * (boost ? 8 : 2);
+      const rotation = (game.practice ? game.time : game.playTime) * (boost ? 8 : 2);
       ctx.save();
       ctx.strokeStyle = boost ? '#f0ce83' : '#e8c77c';
       ctx.lineWidth = boost ? 1.7 : 2;
@@ -4568,8 +4722,10 @@
 
   function togglePause() {
     if (screen !== 'play' || game.practice) return;
+    if (game.paused && mobileDisplay() && (portraitMedia.matches || document.hidden)) return;
     game.paused = !game.paused;
     keys.clear();
+    releaseTouchInput();
     get('paused').hidden = !game.paused;
     get('pause').hidden = game.paused;
     if (game.paused) {
@@ -4580,6 +4736,7 @@
       get('field').focus();
       playBossFill();
     }
+    syncMobileView();
   }
 
   function showPausePage(id, focusId) {
@@ -4660,8 +4817,7 @@
     renderParagraphs(get('practice-text'), lesson.paragraphs);
     guidePosition('practice-dots');
     if (guidePage <= 4) {
-      get('practice-keys').textContent = lesson.keys;
-      get('practice-action').textContent = lesson.action;
+      updateGuideControls();
       newGame(true, weapons[0], guidePage);
       return;
     }
@@ -4849,11 +5005,9 @@
       if (screen !== 'shop' || draggedSlot === null) return;
       event.preventDefault();
       slot.classList.remove('drag-over');
-      [game.loadout[index], game.loadout[draggedSlot]] = [game.loadout[draggedSlot], game.loadout[index]];
+      const from = draggedSlot;
       draggedSlot = null;
-      updateInventory();
-      updateHud();
-      selectOffer({ type: 'ownedWeapon', index });
+      swapShopWeapons(from, index);
     };
   });
   window.addEventListener('keydown', (event) => {
@@ -4861,7 +5015,7 @@
       returnToPause();
       return;
     }
-    if (screen !== 'play' || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (screen !== 'play' || guideSuspended || (mobileDisplay() && portraitMedia.matches) || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
     } else if (!game.paused && !game.transition && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
@@ -4891,7 +5045,307 @@
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   window.addEventListener('blur', () => {
     keys.clear();
+    releaseTouchInput();
+    if (mobileDisplay()) {
+      suspendMobileActivity();
+      return;
+    }
     if (screen === 'play' && !game.practice && !game.paused) togglePause();
+  });
+
+  const coarseMedia = matchMedia('(pointer: coarse)');
+  const portraitMedia = matchMedia('(orientation: portrait)');
+  const touchTuning = { radius: 48, deadZone: .15, hold: 300 };
+  const gameShell = document.querySelector('main');
+  const touchZone = get('touch-zone');
+  let touchMove = null;
+  let touchDrag = null;
+  let ignoreShopClickUntil = 0;
+  let guideSuspended = false;
+  let stoppedDemoTime = 0;
+
+  function mobileDisplay() {
+    return settings.display === 'mobile' || (settings.display === 'auto' && coarseMedia.matches && navigator.maxTouchPoints > 0);
+  }
+
+  function mobileCombat() {
+    return mobileDisplay() && !portraitMedia.matches && !document.hidden && screen === 'play' && !game.paused && !guideSuspended;
+  }
+
+  function clearStick() {
+    const pointer = touchMove?.id;
+    touchMove = null;
+    if (pointer !== undefined && touchZone.hasPointerCapture(pointer)) touchZone.releasePointerCapture(pointer);
+    touchZone.removeAttribute('data-active');
+    for (const name of ['--stick-x', '--stick-y', '--axis-x', '--axis-y']) touchZone.style.removeProperty(name);
+  }
+
+  function clearTouchDrag() {
+    if (!touchDrag) return;
+    const { index, id, timer, active } = touchDrag;
+    touchDrag = null;
+    clearTimeout(timer);
+    if (slots[index].hasPointerCapture(id)) slots[index].releasePointerCapture(id);
+    for (const slot of slots) slot.classList.remove('drag-over');
+    if (active) ignoreShopClickUntil = performance.now() + 400;
+  }
+
+  function releaseTouchInput() {
+    clearStick();
+    clearTouchDrag();
+  }
+
+  function updateGuideControls() {
+    const lesson = guide[guidePage];
+    const touch = [
+      null,
+      { keys: '左スティック', action: '移動', paragraphs: ['左側に触れてスティックを倒すと自機が移動します。', '攻撃は自動です。敵や敵弾を避けながら移動してみましょう。'] },
+      { keys: '武器枠', action: '武器を切り替える', paragraphs: ['武器枠をタッチしてメイン武器を切り替えます。', 'サブ武器は自動で攻撃します。メイン武器のCTが溜まると強化攻撃が発動します。'] },
+      { keys: '回避', action: '回避を発動', paragraphs: ['回避ボタンをタッチすると、自機が回転して短時間無敵になります。', '左上のリングが満タンになると再び回避できます。敵弾をすり抜けるとSPを獲得します。'] },
+      { keys: 'SPボタン', action: '特殊スキルを発動', paragraphs: ['敵弾を回避するとSPを獲得します。', 'HP回復・衝撃波・CT加速のボタンをタッチすると、必要なSPがある場合に直接発動します。'] },
+    ][guidePage];
+    const copy = mobileDisplay() && touch ? touch : lesson;
+    renderParagraphs(get('practice-text'), copy.paragraphs);
+    get('practice-keys').textContent = copy.keys;
+    get('practice-action').textContent = copy.action;
+  }
+
+  function syncMobileView() {
+    const mobile = mobileDisplay();
+    const portrait = mobile && portraitMedia.matches;
+    document.documentElement.dataset.display = mobile ? 'mobile' : 'pc';
+    document.documentElement.toggleAttribute('data-portrait', portrait);
+    gameShell.inert = portrait;
+    touchZone.toggleAttribute('data-floating', settings.stick === 'floating');
+    const active = mobileCombat();
+    const practiceWeapons = mobile && screen === 'play' && game.practice && game.lesson === 2;
+    const weaponHud = get('weapon-hud');
+    const mobileWeaponHud = get('guide-weapon-controls');
+    if (practiceWeapons && weaponHud.parentElement !== mobileWeaponHud) mobileWeaponHud.append(weaponHud);
+    else if (!practiceWeapons && weaponHud.parentElement === mobileWeaponHud) get('extras').before(weaponHud);
+    touchZone.hidden = !active;
+    get('touch-dodge').hidden = !active || (game.practice && game.lesson < 3);
+    get('guide-resume-sheet').hidden = !mobile || !guideSuspended || portrait || document.hidden;
+    get('fullscreen').hidden = !mobile || !document.fullscreenEnabled || !gameShell.requestFullscreen;
+    get('fullscreen').textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
+    updateMobileTargets();
+  }
+
+  function updateMobileTargets() {
+    const active = mobileCombat() && !game.transition;
+    for (const [index, icon] of skillIcons.entries()) {
+      const usable = active && (!game.practice || game.lesson === 4);
+      icon.setAttribute('role', usable ? 'button' : 'img');
+      icon.tabIndex = usable ? 0 : -1;
+      if (usable) icon.setAttribute('aria-disabled', String(!skillReady(index)));
+      else icon.removeAttribute('aria-disabled');
+    }
+    if (screen !== 'play') return;
+    const enabled = active && (!game.practice || game.lesson === 2);
+    slots.forEach((slot, i) => {
+      const weapon = game.loadout[i];
+      const selectable = enabled && !!weapon;
+      slot.tabIndex = selectable ? 0 : -1;
+      if (selectable) {
+        slot.setAttribute('role', 'button');
+        slot.setAttribute('aria-label', weapon.spec.name);
+      } else {
+        slot.removeAttribute('role');
+        slot.removeAttribute('aria-label');
+      }
+    });
+  }
+
+  function updateMobileHud() {
+    if (!mobileDisplay()) return;
+    updateMobileTargets();
+    const { boost, zanshin, rage, ecstasy, barrier, player } = game;
+    const buffText = [
+      ecstasy > 0 ? 'ECSTASY +' + ecstasy + '%' : '',
+      zanshin > 0 ? '残心 +' + abilityEffect('zanshin') + '% ' + zanshin.toFixed(1) + 's' : '',
+      rage > 0 ? '逆上 +' + abilityEffect('rage') + '% ' + rage.toFixed(1) + 's' : '',
+      boost > 0 ? 'CT加速 ' + boost.toFixed(1) + 's' : '',
+      barrier ? 'バリア' : '',
+    ].filter(Boolean).join('　');
+    const buffs = get('mobile-buffs');
+    if (buffs.textContent !== buffText) buffs.textContent = buffText;
+    const fieldLabel = get('mobile-field-label');
+    const remaining = Math.max(0, Math.ceil(phaseDurations[sector()] - game.time));
+    const label = game.practice ? `CREDIT ◇ ${game.credits}` :
+      isBossPhase() ? '' : `PHASE ${phaseLabel()} / ${game.finishing !== null ? 'FINISHING' : formatClock(remaining)}`;
+    if (fieldLabel.textContent !== label) fieldLabel.textContent = label;
+    fieldLabel.style.setProperty('--feedback', game.practice ? game.feedback.coin / feedbackTuning.coin : 0);
+    get('touch-dodge').setAttribute('aria-disabled', String(player.charge < 1 || player.dodge > 0 || Boolean(game.transition)));
+  }
+
+  function suspendMobileActivity() {
+    if (!mobileDisplay()) return;
+    releaseTouchInput();
+    keys.clear();
+    if (screen === 'play' && !game.practice && !game.paused) togglePause();
+    if (!guideSuspended && (screen === 'guide' || (screen === 'play' && game.practice))) {
+      if (screen === 'guide') stoppedDemoTime = Math.max(0, performance.now() - guideDemoStart);
+      guideSuspended = true;
+      stopCombatSounds();
+    }
+    syncMobileView();
+  }
+
+  function refreshMobileMode() {
+    const wasMobile = document.documentElement.dataset.display === 'mobile';
+    const mobile = mobileDisplay();
+    if (wasMobile !== mobile) {
+      releaseTouchInput();
+      keys.clear();
+      if (screen === 'play' && game.practice) updateGuideControls();
+      if (!mobile && guideSuspended) {
+        if (screen === 'guide') guideDemoStart = performance.now() - stoppedDemoTime;
+        guideSuspended = false;
+      }
+    }
+    if (mobile && (portraitMedia.matches || document.hidden)) suspendMobileActivity();
+    else syncMobileView();
+    if (mobile && screen === 'play') updateMobileHud();
+  }
+
+  get('set-display').onchange = (event) => {
+    settings.display = event.target.value;
+    refreshMobileMode();
+  };
+  get('set-stick').onchange = (event) => {
+    settings.stick = event.target.value;
+    releaseTouchInput();
+    syncMobileView();
+  };
+  get('fullscreen').onclick = () => {
+    const change = document.fullscreenElement ? document.exitFullscreen() : gameShell.requestFullscreen();
+    change.catch(() => {});
+  };
+  document.addEventListener('fullscreenchange', refreshMobileMode);
+  document.addEventListener('visibilitychange', refreshMobileMode);
+  portraitMedia.addEventListener('change', refreshMobileMode);
+  coarseMedia.addEventListener('change', refreshMobileMode);
+  get('guide-resume').onclick = () => {
+    if (!guideSuspended || portraitMedia.matches || document.hidden) return;
+    guideSuspended = false;
+    if (screen === 'guide') guideDemoStart = performance.now() - stoppedDemoTime;
+    syncMobileView();
+    get(screen === 'guide' ? 'next' : 'field').focus({ preventScroll: true });
+  };
+
+  function moveStick(event) {
+    if (touchMove?.id !== event.pointerId) return;
+    const dx = event.clientX - touchMove.x;
+    const dy = event.clientY - touchMove.y;
+    const distance = Math.hypot(dx, dy);
+    const active = distance > touchTuning.radius * touchTuning.deadZone;
+    touchMove.dx = active ? dx / distance : 0;
+    touchMove.dy = active ? dy / distance : 0;
+    const travel = Math.min(distance, touchTuning.radius);
+    touchZone.style.setProperty('--axis-x', travel * touchMove.dx + 'px');
+    touchZone.style.setProperty('--axis-y', travel * touchMove.dy + 'px');
+  }
+
+  touchZone.onpointerdown = (event) => {
+    if (!mobileCombat() || touchMove || event.button !== 0) return;
+    const bounds = touchZone.getBoundingClientRect();
+    const floating = settings.stick === 'floating';
+    const x = floating ? event.clientX : bounds.left + touchTuning.radius + 4;
+    const y = floating ? event.clientY : bounds.bottom - touchTuning.radius - 4;
+    if (!floating && Math.hypot(event.clientX - x, event.clientY - y) > touchTuning.radius) return;
+    touchMove = { id: event.pointerId, x, y, dx: 0, dy: 0 };
+    touchZone.dataset.active = '';
+    touchZone.style.setProperty('--stick-x', x - bounds.left + 'px');
+    touchZone.style.setProperty('--stick-y', y - bounds.top + 'px');
+    captureTouch(touchZone, event.pointerId);
+    moveStick(event);
+    event.preventDefault();
+  };
+  touchZone.onpointermove = moveStick;
+  touchZone.onpointerup = touchZone.onpointercancel = touchZone.onlostpointercapture = (event) => {
+    if (touchMove?.id === event.pointerId) clearStick();
+  };
+
+  function captureTouch(target, id) {
+    try { target.setPointerCapture(id); } catch { /* The pointer can already be released. */ }
+  }
+
+  function bindFightControl(control, action) {
+    control.addEventListener('pointerdown', (event) => {
+      if (!mobileCombat() || game.transition || event.button !== 0) return;
+      event.preventDefault();
+      action();
+    });
+    control.addEventListener('keydown', (event) => {
+      if (!mobileCombat() || game.transition || event.repeat || !['Enter', 'Space'].includes(event.code)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      action();
+    });
+  }
+
+  bindFightControl(get('touch-dodge'), () => { if (!game.practice || game.lesson >= 3) dodge(); });
+  skills.forEach((_, index) => bindFightControl(skillIcons[index], () => {
+    if ((game.practice && game.lesson !== 4) || !skillReady(index)) return;
+    game.skill = index;
+    useSkill(index);
+  }));
+  slots.forEach((slot, index) => bindFightControl(slot, () => {
+    if (!game.practice || game.lesson === 2) switchWeapon(game.loadout[index]);
+  }));
+
+  function swapShopWeapons(from, to) {
+    [game.loadout[to], game.loadout[from]] = [game.loadout[from], game.loadout[to]];
+    updateInventory();
+    updateHud();
+    selectOffer({ type: 'ownedWeapon', index: to });
+  }
+
+  function touchShopTarget(event) {
+    const slot = document.elementFromPoint(event.clientX, event.clientY)?.closest('#slots .weapon-slot');
+    return slots.indexOf(slot);
+  }
+
+  slots.forEach((slot, index) => {
+    slot.addEventListener('pointerdown', (event) => {
+      if (screen !== 'shop' || !mobileDisplay() || event.pointerType !== 'touch' || !game.loadout[index] || touchDrag) return;
+      ignoreShopClickUntil = 0;
+      const { pointerId: id, clientX: x, clientY: y } = event;
+      touchDrag = { index, id, x, y, active: false, timer: setTimeout(() => {
+        if (!touchDrag || touchDrag.id !== id || screen !== 'shop') return;
+        touchDrag.active = true;
+        slot.classList.add('drag-over');
+        captureTouch(slot, id);
+      }, touchTuning.hold) };
+    });
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (touchDrag?.id !== event.pointerId) return;
+    if (!touchDrag.active) {
+      if (Math.hypot(event.clientX - touchDrag.x, event.clientY - touchDrag.y) > touchTuning.radius * touchTuning.deadZone) clearTouchDrag();
+      return;
+    }
+    const to = touchShopTarget(event);
+    slots.forEach((slot, i) => slot.classList.toggle('drag-over', i === to));
+  });
+  window.addEventListener('pointerup', (event) => {
+    if (touchDrag?.id !== event.pointerId) return;
+    const { index, active } = touchDrag;
+    const to = active && screen === 'shop' ? touchShopTarget(event) : -1;
+    clearTouchDrag();
+    if (to >= 0 && to !== index && game.loadout[index]) swapShopWeapons(index, to);
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    window.addEventListener(type, (event) => { if (touchDrag?.id === event.pointerId) clearTouchDrag(); });
+  }
+  document.addEventListener('click', (event) => {
+    if (event.target.closest?.('#slots .weapon-slot') && performance.now() < ignoreShopClickUntil) {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }
+  }, true);
+  get('play').addEventListener('contextmenu', (event) => {
+    if (mobileDisplay() && event.target.closest('#touch-zone, #touch-dodge, #skill-icons, #slots')) event.preventDefault();
   });
 
   let last = performance.now();
@@ -4899,7 +5353,7 @@
     const elapsed = Math.max(0, (now - last) / 1000);
     let remaining = Math.min(.15, elapsed);
     last = now;
-    if (screen === 'play' && !game.paused) {
+    if (screen === 'play' && !game.paused && !guideSuspended && !(mobileDisplay() && portraitMedia.matches)) {
       while (remaining > 0 && screen === 'play') {
         const dt = Math.min(.02, remaining);
         update(dt);
@@ -4912,7 +5366,7 @@
     } else if (screen === 'select') {
       const loop = ((now - starterPreviewStart) / 1000) % weaponPreviewTiming.period;
       for (const { weapon, context } of starterChoices) drawWeaponPreview(context, weapon, 1, loop);
-    } else if (screen === 'guide') {
+    } else if (screen === 'guide' && !guideSuspended && !(mobileDisplay() && portraitMedia.matches)) {
       drawGuideDemo((now - guideDemoStart) / 1000);
     }
     requestAnimationFrame(frame);

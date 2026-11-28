@@ -5,25 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>houkago</title>
 <style>
-  :root { color-scheme: dark; --line: #2a3d48; --ink: #deebe9; --muted: #98b0b6; --mint: #80edd3; --gold: #f7ca79; }
+  :root { color-scheme: dark; --line: #2a3d48; --ink: #deebe9; --muted: #98b0b6; --mint: #80edd3; --gold: #f7ca79;
+    --battle-width: 1280px; --battle-height: 720px; --battle-hud-width: 226px; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #080e14; color: var(--ink); font: 15px system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: safe center; padding: 24px; background: #080e14; color: var(--ink); font: 15px system-ui, sans-serif; }
   button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: #182631; padding: 9px 16px; }
   button:hover, button:focus-visible { border-color: var(--mint); }
   button:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
   [hidden] { display: none !important; }
   main { width: min(100%, 1120px); background: #101920; border: 1px solid var(--line); }
+  main:has(> #play:not([hidden]) > #play-layout:not(.guide-layout)) { width: calc(var(--battle-width) + var(--battle-hud-width) + 2px); }
   .top, nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 20px; }
   .top { border-bottom: 1px solid var(--line); min-height: 62px; }
   .label, .key, output, .slot, .health { font-family: ui-monospace, monospace; letter-spacing: .08em; }
   .label { color: var(--muted); font-size: 12px; }
   .health { display: flex; align-items: center; gap: 10px; color: var(--mint); font-size: 12px; }
   .bar { width: clamp(65px, 14vw, 160px); height: 8px; background: #243740; }
+  .health .bar { width: clamp(65px, calc(14vw * var(--hp-scale, 1)), calc(160px * var(--hp-scale, 1))); }
+  #play:not(:has(> .guide-layout)) .health .bar { width: calc(160px * var(--hp-scale, 1)); }
   .bar span { display: block; height: 100%; background: var(--mint); transform-origin: left; }
   .ring { width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--mint) var(--charge, 100%), #243740 0); display: grid; place-items: center; }
   .ring::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #101920; }
   .special-hud { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; color: #c7b4ff; font: 12px ui-monospace, monospace; }
   .special-hud .bar { width: clamp(32px, 9vw, 100px); background: #342741; }
+  #play:not(:has(> .guide-layout)) .special-hud .bar { width: 100px; }
   .special-hud .bar span { background: #b397ff; }
   .skill-icon { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid transparent; color: #a69bb5; }
   .skill-icon.ready { color: #e8deff; }
@@ -34,17 +39,18 @@
   .skill-icon i, .ability-slot i { position: absolute; inset: auto 2px 0; height: 2px; background: #c2a3ff; transform-origin: left; }
   .ability-slot strong { font-weight: 500; }
   .ability-slot em { color: #e5d6ff; font-style: normal; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 226px; }
+  .layout { display: grid; grid-template-columns: var(--battle-width) var(--battle-hud-width); }
   .guide-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
   .boss-hp { position: absolute; height: 4px; inset: 0 0 auto; background: #41252e; }
   .boss-hp span { display: block; height: 100%; background: #f78996; transform-origin: left; }
   .battle-banner { position: absolute; inset: 50% 0 auto; transform: translateY(-50%); display: grid; justify-items: center; gap: 3px;
-    padding: clamp(6px, 2vw, 19px); background: #0b1723cf; border-block: 1px solid #618d9f88; color: #e1f8f1; text-align: center; pointer-events: none; }
-  .battle-banner strong { font: 600 clamp(18px, 4vw, 45px) ui-monospace, monospace; letter-spacing: .16em; }
+    padding: 19px; background: #0b1723cf; border-block: 1px solid #618d9f88; color: #e1f8f1; text-align: center; pointer-events: none; }
+  .battle-banner strong { font: 600 45px ui-monospace, monospace; letter-spacing: .16em; }
   .battle-banner.danger { background: #28141bd9; border-color: #f7899688; color: #ffc6ce; }
   .battle-banner.danger .label { color: #f5a5af; }
   canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  #play-layout:not(.guide-layout) #field, .shop { height: var(--battle-height); }
   aside { border-left: 1px solid var(--line); padding: 18px; background: #121d25; }
   h1, h2, p { margin: 0; }
   h1 { font-size: 19px; margin: 10px 0 12px; }
@@ -135,7 +141,7 @@
   .guide-reset { position: absolute; bottom: 12px; right: 12px; padding: 5px 10px; font-size: 12px; }
   .sheet { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #0a121add; }
   .pause-sheet { z-index: 3; place-content: safe center; overflow: auto; padding: 12px; }
-  .pause-panel { display: grid; gap: 9px; width: min(340px, 80vw); padding: 16px; border: 1px solid var(--line); background: #131e28; }
+  .pause-panel { display: grid; gap: 9px; width: 340px; padding: 16px; border: 1px solid var(--line); background: #131e28; }
   .pause-panel h2 { margin-bottom: 5px; }
   .settings-list { display: grid; gap: 8px; margin: 4px 0; font-size: 13px; }
   .settings-list label { display: grid; grid-template-columns: 1fr minmax(70px, .9fr) 32px; gap: 8px; align-items: center; text-align: left; }
@@ -164,13 +170,13 @@
   .result-foot .credits { margin: 3px 0 0; }
   @media (max-width: 690px) {
     body { padding: 10px; }
-    .top { padding-inline: 8px; gap: 6px; flex-wrap: wrap; }
-    .layout, .guide-layout, .guide-demo-layout, .choices, .shop, .result-main, .result-stats { grid-template-columns: 1fr; }
+    #play:has(> .guide-layout) .top { padding-inline: 8px; gap: 6px; flex-wrap: wrap; }
+    .guide-layout, .guide-demo-layout, .choices, .result-main, .result-stats { grid-template-columns: 1fr; }
     .guide-copy { min-height: auto; }
     .result { aspect-ratio: auto; }
     nav { flex-wrap: wrap; gap: 8px; }
-    aside { border-left: 0; border-top: 1px solid var(--line); }
-    .slots { max-width: 190px; }
+    .guide-layout aside { border-left: 0; border-top: 1px solid var(--line); }
+    .guide-layout .slots { max-width: 190px; }
   }
 </style>
 </head>
@@ -672,7 +678,7 @@
     canvas.hidden = shopping;
     get('boss-hp').hidden = id !== 'play' || !isBossPhase();
     keys.clear();
-    get(focusId).focus();
+    get(focusId).focus({ preventScroll: focusId === 'field' });
   }
 
   function newGame(practice, weapon = weapons[0], lesson = practice ? 1 : 0) {
@@ -1664,7 +1670,7 @@
     const { hp, charge } = game.player;
     const max = maxHp();
     const bar = get('hp');
-    bar.style.width = `clamp(65px, ${14 * max / tuning.hp}vw, ${160 * max / tuning.hp}px)`;
+    bar.style.setProperty('--hp-scale', max / tuning.hp);
     bar.firstElementChild.style.transform = `scaleX(${hp / max})`;
     bar.setAttribute('aria-valuenow', Math.round(hp));
     bar.setAttribute('aria-valuemax', max);

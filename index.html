@@ -26,8 +26,8 @@
   #play:has(> .guide-layout) .top { grid-template-rows: 18px 30px; }
   #play:has(> .guide-layout) #play-tools { grid-area: 2 / 2; justify-self: end; margin-inline-end: 8px; }
   #guide-exit { padding: 4px 8px; font-size: 11px; white-space: nowrap; }
-  .fullscreen-toggle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; }
-  .fullscreen-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  button.fullscreen-toggle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; }
+  .fullscreen-toggle svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
   .fullscreen-toggle[aria-pressed="false"] .exit-fullscreen,
   .fullscreen-toggle[aria-pressed="true"] .enter-fullscreen { display: none; }
   #briefing { position: relative; }
@@ -49,6 +49,7 @@
   .special-hud .bar { width: clamp(32px, 9vw, 100px); background: #342741; }
   #play:not(:has(> .guide-layout)) .special-hud .bar { width: 100px; }
   .special-hud .bar span { background: #b397ff; }
+  #sp-value { flex: none; width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
   #sp { outline: 2px solid rgb(153 220 255 / var(--feedback, 0)); }
   #credit { outline: 1.5px solid rgb(229 194 119 / var(--feedback, 0)); outline-offset: 2px; }
   .skill-icon { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid transparent; color: #a69bb5; }
@@ -227,25 +228,30 @@
     #next { width: 120px; }
   }
   #touch-zone, #touch-dodge, #guide-resume-sheet, #orientation-notice, #mobile-buffs, #pause-abilities,
-  #mobile-field-label, #guide-weapon-controls { display: none; }
+  #mobile-field-label, #guide-weapon-controls, #mobile-skill-controls:empty { display: none; }
   :root[data-display="mobile"] {
-    --phone-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12px);
+    --phone-top: calc(env(safe-area-inset-top, 0px) + 6px);
+    --phone-right: calc(env(safe-area-inset-right, 0px) + 6px);
+    --phone-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+    --phone-left: calc(env(safe-area-inset-left, 0px) + 6px);
+    --phone-height: calc(100dvh - var(--phone-top) - var(--phone-bottom));
+    --mobile-move-width: 15%;
   }
   :root[data-display="mobile"] body {
     min-height: 100dvh;
-    padding: calc(env(safe-area-inset-top, 0px) + 6px) calc(env(safe-area-inset-right, 0px) + 6px)
-      calc(env(safe-area-inset-bottom, 0px) + 6px) calc(env(safe-area-inset-left, 0px) + 6px);
+    padding: var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
     font-size: 13px;
   }
   :root[data-display="mobile"] main { min-width: 0; width: 100%; max-width: 1120px; }
   :root[data-display="mobile"] main:has(> #play[data-view="shop"]:not([hidden]) > #play-layout) { width: 100%; }
-  :root[data-display="mobile"] main:has(> #play[data-view="play"]:not([hidden]) > #play-layout:not(.guide-layout)) {
-    width: min(100%, calc((var(--phone-height) - 2px) * 16 / 9 + 2px));
-  }
+  :root[data-display="mobile"] main:has(> #play.mobile-battle:not([hidden]) > #play-layout) { width: 100%; max-width: none; }
   :root[data-display="mobile"] #play { position: relative; container-type: inline-size; --guide-columns: minmax(0, 3fr) minmax(0, 2fr); }
   :root[data-display="mobile"] .guide-layout { --guide-stick-gutter: clamp(20px, 6cqw, 48px); padding-inline-start: var(--guide-stick-gutter); }
   :root[data-display="mobile"] #play-layout:not(.guide-layout) #field { height: auto; }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .layout { display: block; }
+  :root[data-display="mobile"] .mobile-battle .layout { grid-template-columns: var(--mobile-move-width) minmax(0, 1fr); }
+  :root[data-display="mobile"] .mobile-battle .field {
+    grid-column: 2; width: min(100%, calc((var(--phone-height) - 2px) * 16 / 9));
+  }
   :root[data-display="mobile"] #field { touch-action: none; }
   :root[data-display="mobile"] #field:focus { outline: 0; }
   :root[data-display="mobile"] #play[data-view="play"] #mobile-field-label:not(:empty) {
@@ -256,30 +262,38 @@
   :root[data-display="mobile"] #guide-weapon-controls:not(:empty) {
     display: block; position: absolute; top: 10px; right: 6px; width: min(42%, 140px); z-index: 2;
   }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .top {
-    position: absolute; z-index: 2; inset: 0 0 auto; min-height: 30px; border: 0; padding: 8px 8px 0; pointer-events: none;
+  :root[data-display="mobile"] .mobile-battle .top {
+    position: absolute; z-index: 2; inset: 0 0 auto var(--mobile-move-width); min-height: 30px; border: 0; padding: 8px 8px 0; pointer-events: none;
     justify-content: flex-start;
   }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #mode { display: none; }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #play-tools {
-    position: absolute; top: 6px; right: 6px; pointer-events: auto;
+  :root[data-display="mobile"] .mobile-battle #play-tools {
+    position: fixed; top: var(--phone-top); right: var(--phone-right); pointer-events: auto;
   }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #play-tools:empty { display: none; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .special-hud { margin-left: 0; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .health .bar { width: clamp(46px, 14vw, 110px); }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .special-hud .bar { width: clamp(32px, 9vw, 80px); }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #skill-icons {
-    position: absolute; top: 36px; right: 6px; pointer-events: auto; display: flex; gap: 4px;
+  :root[data-display="mobile"] .mobile-battle #skill-icons {
+    pointer-events: auto; display: flex; justify-content: flex-end; gap: 4px;
   }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #play-aside {
-    position: absolute; inset: 0 0 auto auto; width: clamp(125px, 24%, 168px); z-index: 1; pointer-events: none;
-    background: none; border: 0; padding: 7px 6px 0 0;
+  :root[data-display="mobile"] .mobile-battle #play-aside {
+    position: fixed; right: var(--phone-right); bottom: var(--phone-bottom);
+    width: clamp(120px, 24%, 168px); z-index: 3; pointer-events: none;
+    background: none; border: 0; padding: 0;
+    --dodge-size: min(11.82cqw, calc(var(--phone-height) * .26));
   }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit {
-    height: 27px; margin-right: 88px; text-align: right;
+  :root[data-display="mobile"] .mobile-battle #battle-credit {
+    position: fixed; top: calc(var(--phone-top) + 2px); right: calc(var(--phone-right) + 94px); text-align: right;
   }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit > .label { display: none; }
-  :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #weapon-hud { margin-top: 37px; }
+  :root[data-display="mobile"] .mobile-battle #weapon-hud { position: relative; margin-top: 3px; }
+  :root[data-display="mobile"] .mobile-battle #weapon-name {
+    position: absolute; right: calc(var(--dodge-size) + 7px); bottom: 0; width: max-content; max-width: 24cqw;
+    margin: 0; text-align: right; background: #0b131caf;
+  }
+  :root[data-display="mobile"] .mobile-battle .slot { height: clamp(26px, calc(var(--phone-height) * .12), 38px); }
+  :root[data-display="mobile"] #play.mobile-battle[data-view="play"] .skill-icon { min-height: clamp(24px, calc(var(--phone-height) * .1), 30px); }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #extras { display: none; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #mobile-buffs {
     display: block; position: absolute; z-index: 1; top: 35px; left: 8px; color: #f0ce83; font-size: 11px; pointer-events: none;
@@ -298,6 +312,9 @@
   :root[data-display="mobile"] #play[data-view="play"] #touch-zone {
     display: block; position: absolute; inset: 0 50% 0 0; touch-action: none; user-select: none;
   }
+  :root[data-display="mobile"] #play.mobile-battle[data-view="play"] #touch-zone {
+    position: fixed; inset: var(--phone-top) auto var(--phone-bottom) var(--phone-left); z-index: 1; width: 15cqw;
+  }
   :root[data-display="mobile"] #play[data-view="play"] .guide-layout #touch-zone {
     inset-inline-start: calc(-1 * var(--guide-stick-gutter));
     --fixed-stick-x: calc(var(--guide-stick-gutter) + .91cqw);
@@ -313,11 +330,12 @@
     display: block; border-radius: 50%; width: min(11.82cqw, calc(var(--phone-height) * .26)); aspect-ratio: 1;
     padding: 0; pointer-events: auto;
   }
+  :root[data-display="mobile"] .mobile-battle #weapon-hud #touch-dodge { width: var(--dodge-size); }
   :root[data-display="mobile"] #weapon-hud:has(#touch-dodge:not([hidden])) #slots { margin-block-end: 1.14cqw; }
   :root[data-display="mobile"] #weapon-hud #touch-dodge { margin-inline-start: auto; }
   :root[data-display="mobile"] .guide-layout #touch-dodge { position: absolute; right: 7px; bottom: 8px; z-index: 2; }
   :root[data-display="mobile"] #touch-dodge[aria-disabled="true"] { opacity: .58; }
-  :root[data-display="mobile"] #play[data-view="play"] .field:has(#paused:not([hidden])) ~ aside { pointer-events: none; }
+  :root[data-display="mobile"] .mobile-battle .field:has(#paused:not([hidden])) ~ aside { visibility: hidden; }
   :root[data-display="mobile"] .pause-sheet { z-index: 5; padding: 6px; }
   :root[data-display="mobile"] #pause-abilities { display: block; }
   :root[data-display="mobile"] .pause-panel { max-width: 100%; gap: 4px; padding: 8px; }
@@ -343,7 +361,19 @@
   :root[data-display="mobile"] .panel { padding: 8px; }
   :root[data-display="mobile"] .choices { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; margin: 8px 0; }
   :root[data-display="mobile"] .choice { min-height: 0; }
-  :root[data-display="mobile"] :is(#briefing, #select, .result) { max-height: var(--phone-height); overflow: auto; }
+  :root[data-display="mobile"] :is(#select, .result) { max-height: var(--phone-height); overflow: auto; }
+  :root[data-display="mobile"] #briefing { padding: min(8px, calc(var(--phone-height) * .025)); }
+  :root[data-display="mobile"] #briefing .guide-cover {
+    gap: min(12px, calc(var(--phone-height) * .03));
+    padding: min(24px, calc(var(--phone-height) * .06)) min(40px, 8vw) min(14px, calc(var(--phone-height) * .035));
+  }
+  :root[data-display="mobile"] #briefing .guide-cover canvas { width: min(120px, calc(var(--phone-height) * .27)); }
+  :root[data-display="mobile"] #briefing .guide-cover .label { font-size: min(12px, calc(var(--phone-height) * .05)); }
+  :root[data-display="mobile"] #briefing .guide-cover h1 { font-size: min(42px, calc(var(--phone-height) * .13)); line-height: 1.1; }
+  :root[data-display="mobile"] #briefing .copy-block { gap: min(.5em, calc(var(--phone-height) * .02)); max-inline-size: 42ic; }
+  :root[data-display="mobile"] #briefing .copy-block p { font-size: min(15px, calc(var(--phone-height) * .053)); line-height: 1.4; }
+  :root[data-display="mobile"] #briefing nav { padding: min(8px, calc(var(--phone-height) * .025)) 4px; }
+  :root[data-display="mobile"] button.fullscreen-toggle { padding: 0; }
   :root[data-display="mobile"] .result { aspect-ratio: auto; }
   :root:fullscreen { background: #080e14; }
   :root[data-display="mobile"] main:has(> #play:not([hidden]) > .guide-layout) { width: min(100%, calc((var(--phone-height) - 95px) * 2.96)); }
@@ -372,7 +402,7 @@
       <span class="label" id="mode"></span>
       <div class="play-vitals">
         <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span><span id="ring-callout" hidden>回避ゲージ</span></div>
-        <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
+        <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><span id="sp-value" aria-hidden="true">0</span><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
       </div>
       <div id="play-tools"><button id="guide-exit" type="button" hidden>RETURN TO PAUSE</button><button id="pause" type="button" hidden>PAUSE</button></div>
     </header>
@@ -445,6 +475,7 @@
           </ul>
         </div>
         <div id="battle-credit"><span class="label">CREDIT</span><output class="credits" id="credit">0</output></div>
+        <div id="mobile-skill-controls"></div>
         <div id="weapon-hud"><span class="label">WEAPONS</span><div class="slots" id="slots"></div><p id="weapon-name"></p></div>
         <div id="extras" hidden>
           <span class="label">ABILITIES</span><div class="slots abilities" id="ability-slots"></div>
@@ -2881,6 +2912,9 @@
     const spBar = get('sp');
     spBar.firstElementChild.style.transform = `scaleX(${game.sp / specialTuning.maxSp})`;
     spBar.setAttribute('aria-valuenow', game.sp);
+    const spValue = get('sp-value');
+    const points = String(Math.floor(game.sp));
+    if (spValue.textContent !== points) spValue.textContent = points;
     skillIcons.forEach((node, index) => {
       const selected = game.skill === index;
       const ready = skillReady(index);
@@ -5216,6 +5250,11 @@
     gameShell.inert = portrait;
     touchZone.toggleAttribute('data-floating', settings.stick === 'floating');
     const active = mobileCombat();
+    const mobileBattle = mobile && screen === 'play' && !game.practice;
+    get('play').classList.toggle('mobile-battle', mobileBattle);
+    const skillControls = get('skill-icons');
+    const skillsHost = get(mobileBattle ? 'mobile-skill-controls' : 'special-hud');
+    if (skillControls.parentElement !== skillsHost) skillsHost.append(skillControls);
     const practiceWeapons = mobile && screen === 'play' && game.practice && weaponPractice(game.lesson);
     const weaponHud = get('weapon-hud');
     const mobileWeaponHud = get('guide-weapon-controls');

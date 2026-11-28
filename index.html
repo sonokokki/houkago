@@ -40,6 +40,8 @@
   .special-hud .bar { width: clamp(32px, 9vw, 100px); background: #342741; }
   #play:not(:has(> .guide-layout)) .special-hud .bar { width: 100px; }
   .special-hud .bar span { background: #b397ff; }
+  #sp { outline: 2px solid rgb(153 220 255 / var(--feedback, 0)); }
+  #credit { outline: 1.5px solid rgb(229 194 119 / var(--feedback, 0)); outline-offset: 2px; }
   .skill-icon { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid transparent; color: #a69bb5; }
   .skill-icon.ready { color: #e8deff; }
   .skill-icon.selected { border-color: #c7b4ff; }
@@ -432,6 +434,10 @@
   const basicPreviewTiming = { period: 3.5, change: 1.2, duration: .5 };
   const weaponPreviewTiming = { normal: 2, period: 4.65, leadIn: .14 };
   const dodgeRingColors = ['#80edd3', '#99aaff', '#f7ca79'];
+  const feedbackTuning = {
+    graze: .42, sp: .7, heal: .8, coin: .8, shock: .5,
+    flash: .09, impact: .15, erased: .18, enemyBreak: .38, playerBreak: 1.05,
+  };
   const enemyTuning = {
     lateFormationChance: .66, rankOneCutoff: [.16, .34, .68], rankTwoChance: .24, rankStartPhase: 3,
     waveJitter: [-.2, .35], intraSectorWaveStep: .10, waveAmplitude: 44, waveFrequency: 4,
@@ -1229,7 +1235,7 @@
     game.shakes = [];
     game.boost = 0;
     resetAbilityBuffs();
-    game.shock = 0;
+    game.feedback = { graze: 0, sp: 0, heal: 0, coin: 0, shock: 0 };
     game.autoSp = 0;
     game.boss = null;
     game.transition = null;
@@ -1474,7 +1480,7 @@
         const target = targets[i] ?? targets[0];
         const shotY = y + chainRoundOffset(i, count);
         const angle = target ? Math.atan2(target.y - shotY, target.x - x) : 0;
-        game.shots.push({ ...attack, y: shotY, kind: 'chain', life: profile.life, range, target, angle,
+        game.shots.push({ ...attack, y: shotY, kind: 'chain', life: profile.life, range, target, angle, approach: { x, y: shotY },
           straight: !target, hops: profile.hops[mode] + size * profile.hopGrowth, hits: new Set() });
         if (i === 0 && index === 0) shakeWeapon(attack.spec, enhanced, 'shot', angle);
       }
@@ -1512,7 +1518,9 @@
 
   function damageArea({ damage, weapon }, matches) {
     for (const enemy of [...game.enemies]) {
-      if (enemy.hp > 0 && matches(enemy)) damageEnemy(enemy, damage, weapon);
+      if (enemy.hp <= 0) continue;
+      const hit = matches(enemy);
+      if (hit) damageEnemy(enemy, damage, weapon, hit === true ? null : hit);
     }
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
   }
@@ -1610,6 +1618,7 @@
     const gained = Math.min(amount, specialTuning.maxSp - game.sp);
     game.sp += gained;
     game.spEarned += gained;
+    if (gained > 0) game.feedback.sp = feedbackTuning.sp;
   }
 
   function skillReady(index) {
@@ -1622,13 +1631,14 @@
     sound(['heal', 'shock', 'boost'][i]);
     game.sp -= skills[i].cost;
     game.skillUses[i] += 1;
-    const p = game.player;
     if (i === 0) {
       healPlayer(maxHp() * specialTuning.healFraction);
-      burst(p.x, p.y, '#b9ffd8', 28);
     } else if (i === 1) {
-      game.shock = .32;
+      game.feedback.shock = feedbackTuning.shock;
       startShake('shock');
+      for (const hazard of game.hazards) {
+        if (inside(hazard, 0)) addEffect({ color: '#efc398' }, 'erasedShot', feedbackTuning.erased, { x: hazard.x, y: hazard.y });
+      }
       game.hazards = [];
       for (const enemy of [...game.enemies]) {
         if (enemy.hp > 0 && inside(enemy, 0)) damageEnemy(enemy, specialTuning.shockDamage);
@@ -1643,7 +1653,6 @@
   }
 
   function updateSpecials(dt) {
-    game.shock = Math.max(0, game.shock - dt);
     game.zanshin = Math.max(0, game.zanshin - dt);
     game.rage = Math.max(0, game.rage - dt);
     if (!game.abilities.has('autoSp')) return;
@@ -1766,6 +1775,14 @@
     }
   }
 
+  function breakApart({ x, y, color }, count, speed, duration) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = Math.PI * 2 * i / count;
+      game.particles.push({ x, y, color, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        life: duration, duration, angle, size: duration === feedbackTuning.playerBreak ? 7 : 4 });
+    }
+  }
+
   function dodge() {
     const p = game.player;
     if (p.charge < 1 || p.dodge > 0) return;
@@ -1810,9 +1827,9 @@
     startShake('hit', Math.atan2(dy, dx === 0 && dy === 0 ? -1 : dx));
     sound('hit');
     p.immunity = tuning.hitImmunity + abilityEffect('immunity');
+    p.hitImmunityDuration = p.immunity;
     game.ecstasy += abilityEffect('ecstasy');
     if (game.abilities.has('rage')) game.rage = abilityTuning.buffTime;
-    burst(p.x, p.y, '#ff9585', 16);
     return true;
   }
 
@@ -1820,6 +1837,7 @@
     const gained = Math.min(maxHp() - game.player.hp, amount);
     game.player.hp += gained;
     game.stats.healed += gained;
+    if (gained > 0) game.feedback.heal = feedbackTuning.heal;
   }
 
   function updateEnemies(dt) {
@@ -1886,12 +1904,12 @@
       if (game.player.dodge > 0 && !hazard.grazed) {
         hazard.grazed = true;
         game.grazes += 1;
+        game.feedback.graze = feedbackTuning.graze;
         if (!game.player.grazeSoundPlayed) {
           game.player.grazeSoundPlayed = true;
           sound('graze');
         }
         gainSp(specialTuning.grazeSp);
-        burst(hazard.x, hazard.y, '#c7a9ff', 16);
       } else if (damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
         hazard.spent = true;
       }
@@ -2341,7 +2359,10 @@
       if (target) chainHit(shot, target);
       return;
     }
-    if (shot.target.hp <= 0 || !inside(shot.target, 0)) shot.target = nextChainTarget(shot);
+    if (shot.target.hp <= 0 || !inside(shot.target, 0)) {
+      shot.target = nextChainTarget(shot);
+      shot.approach = { x: shot.x, y: shot.y };
+    }
     const target = shot.target;
     if (!target) { shot.life = 0; return; }
     const gap = distance(shot, target);
@@ -2349,15 +2370,16 @@
     const fraction = gap ? Math.min(1, travel / gap) : 1;
     shot.x += (target.x - shot.x) * fraction;
     shot.y += (target.y - shot.y) * fraction;
-    if (fraction === 1) chainHit(shot, target);
+    if (fraction === 1) chainHit(shot, target, impactPoint(shot.approach, shot, target, weaponTuning.projectileRadius));
   }
 
-  function chainHit(shot, target) {
+  function chainHit(shot, target, impact = shot) {
     shot.straight = false;
-    damageEnemy(target, shot.damage, shot.weapon);
+    damageEnemy(target, shot.damage, shot.weapon, impact);
     shot.hits.add(target);
     shot.hops -= 1;
     shot.target = shot.hops > 0 ? nextChainTarget(shot, target) : null;
+    shot.approach = { x: shot.x, y: shot.y };
     if (!shot.target) shot.life = 0;
     else shot.angle = Math.atan2(shot.target.y - shot.y, shot.target.x - shot.x);
   }
@@ -2398,16 +2420,18 @@
       clearCombatProjectiles();
       return;
     }
-    burst(enemy.x, enemy.y, enemy.color, 20);
     if (enemy.type === 'turret') {
+      burst(enemy.x, enemy.y, enemy.color, 20);
       sound('part');
       startShake('partBreak');
       dropCoins(enemy, economyTuning.partDrops, 32);
     } else if (enemy.type === 'transport') {
+      breakApart(enemy, 7, 95, feedbackTuning.enemyBreak);
       sound('kill');
       const { coin, coinCounts } = transportTuning;
       dropCoins(enemy, Array(coinCounts[sector()]).fill(coin), enemy.radius);
     } else {
+      breakApart(enemy, 7, 95, feedbackTuning.enemyBreak);
       sound('kill');
       if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
       else dropCoins(enemy, [economyTuning.normalDrops[enemy.type] + (enemy.rank ?? 0)], 16);
@@ -2458,14 +2482,14 @@
           shot.angle += clamp(turn, -weaponTuning.homingTurn * dt, weaponTuning.homingTurn * dt);
         }
       }
+      const previous = { x: shot.x, y: shot.y };
       shot.x += Math.cos(shot.angle) * weaponTuning.projectileSpeed * travel;
       shot.y += Math.sin(shot.angle) * weaponTuning.projectileSpeed * travel;
       shot.life -= travel;
       const hit = game.enemies.find((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, weaponTuning.projectileRadius));
       if (!hit) continue;
-      damageEnemy(hit, shot.damage, shot.weapon);
+      damageEnemy(hit, shot.damage, shot.weapon, impactPoint(previous, shot, hit, weaponTuning.projectileRadius));
       shot.life = 0;
-      if (hit.hp > 0) burst(shot.x, shot.y, shot.copied ? weaponVisuals.copy.glow : spec.color, 4);
     }
     game.shots = game.shots.filter((shot) => {
       const margin = shot.kind === 'laser' ? shot.length : shot.kind === 'chain' ? piercingRound.length / 2 : 22;
@@ -2492,9 +2516,10 @@
       const start = Math.max(shot.origin, shot.x - shot.length);
       damageArea(shot, (enemy) => {
         if (shot.hits.has(enemy)) return false;
-        if (enemyForwardContactX({ x: start, y: shot.y }, enemy, shot.radius) > shot.x) return false;
+        const x = enemyForwardContactX({ x: start, y: shot.y }, enemy, shot.radius);
+        if (x > shot.x) return false;
         shot.hits.add(enemy);
-        return true;
+        return { x, y: shot.y };
       });
       return;
     }
@@ -2509,11 +2534,27 @@
     shot.life = 0;
   }
 
-  function damageEnemy(enemy, amount, weapon) {
+  function impactPoint(from, to, enemy, padding) {
+    if (!from || !hitsEnemy(to, enemy, padding)) return to;
+    if (hitsEnemy(from, enemy, padding)) return from;
+    let low = 0, high = 1;
+    const pointAt = (t) => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
+    for (let i = 0; i < 10; i += 1) {
+      const t = (low + high) / 2;
+      if (hitsEnemy(pointAt(t), enemy, padding)) high = t;
+      else low = t;
+    }
+    return pointAt(high);
+  }
+
+  function damageEnemy(enemy, amount, weapon, impact = null) {
     const shield = game.enemies.find((other) => other !== enemy && other.type === 'support' && other.hp > 0 && distance(other, enemy) < other.aura);
     const dealt = Math.min(enemy.hp, amount * (shield ? 1 - shield.shield : 1));
+    if (dealt <= 0) return;
     if (weapon) weapon.damage += dealt;
     enemy.hp -= dealt;
+    enemy.flash = feedbackTuning.flash;
+    if (impact) addEffect({ color: '#ffffff' }, 'impact', feedbackTuning.impact, { x: impact.x, y: impact.y });
     addHitLabel(enemy, dealt, '#d9f7f2');
     if (enemy.hp === 0) defeat(enemy);
     else if (enemy.type === 'boss') updateBossArmor(enemy);
@@ -2531,7 +2572,6 @@
       if (gap < economyTuning.pickupRadius) {
         awardCredit(coin.value);
         coin.collected = true;
-        burst(coin.x, coin.y, '#f7ca79', 5);
       } else if (gap < economyTuning.magnet || game.abilities.has('magnet') || collectAll) {
         const step = Math.min(gap, (collectAll ? economyTuning.clearPickupSpeed : economyTuning.pickupSpeed) * dt) / gap;
         coin.x += (p.x - coin.x) * step;
@@ -2550,6 +2590,10 @@
   }
 
   function updateVisuals(dt) {
+    for (const key of Object.keys(game.feedback)) game.feedback[key] = Math.max(0, game.feedback[key] - dt);
+    for (const enemy of game.enemies) {
+      if (enemy.flash > 0) enemy.flash = Math.max(0, enemy.flash - dt);
+    }
     for (const part of game.particles) {
       part.x += part.vx * dt;
       part.y += part.vy * dt;
@@ -2571,6 +2615,7 @@
     game.credits += gained;
     game.stats.earned += gained;
     game.creditRemainder = bonus % 100;
+    if (gained > 0) game.feedback.coin = feedbackTuning.coin;
     sound('coin');
   }
 
@@ -2580,6 +2625,8 @@
   }
 
   function updateHud() {
+    get('sp').style.setProperty('--feedback', game.feedback.sp / feedbackTuning.sp);
+    get('credit').style.setProperty('--feedback', game.feedback.coin / feedbackTuning.coin);
     const { hp, charge } = game.player;
     const max = maxHp();
     const bar = get('hp');
@@ -2760,9 +2807,7 @@
       enterTransition('game-over');
       startShake('playerDefeat');
       clearCombatProjectiles();
-      const { x, y } = game.player;
-      burst(x, y, game.main.spec.color, 54);
-      addEffect({ color: '#ffc0c8' }, 'blast', .55, { x, y, radius: 70 });
+      breakApart({ ...game.player, color: game.main.spec.color }, 10, 85, feedbackTuning.playerBreak);
       return;
     }
     updateDamageZones(dt);
@@ -2885,7 +2930,8 @@
     };
     if (kind === 'final-defeat' && game.transition.time >= shakeTuning.defeatTiming.df.core) labels[kind] = ['', 'GAME CLEAR'];
     const banner = get('battle-banner');
-    banner.hidden = !(kind in labels) || (kind === 'warning' && game.transition.time >= bossIntro.warning);
+    banner.hidden = !(kind in labels) || (kind === 'warning' && game.transition.time >= bossIntro.warning) ||
+      (kind === 'game-over' && game.transition.time < 1.5);
     if (banner.hidden) return;
     banner.classList.toggle('danger', kind === 'warning' || kind === 'game-over');
     const [detail, title] = labels[kind];
@@ -3505,19 +3551,19 @@
     return path;
   }
 
-  function drawShip(target, id, x, y, scale, facing = 1, vertical = 1) {
+  function drawShip(target, id, x, y, scale, facing = 1, vertical = 1, tint = null) {
     target.save();
     target.translate(x, y);
     target.scale(scale * facing, scale * vertical);
     target.lineJoin = 'round';
     const alpha = target.globalAlpha;
     for (const { path, fill, opacity = 1, stroke, strokeWidth, fillRule = 'nonzero' } of shipDesigns[id]) {
-      target.fillStyle = fill;
+      target.fillStyle = tint ?? fill;
       target.globalAlpha = alpha * opacity;
       target.fill(path, fillRule);
       target.globalAlpha = alpha;
       if (stroke) {
-        target.strokeStyle = stroke;
+        target.strokeStyle = tint ?? stroke;
         target.lineWidth = strokeWidth;
         target.stroke(path);
       }
@@ -3997,7 +4043,22 @@
     else if (kind === 'laserLight') drawLaserLight(target, effect, age);
     else if (kind === 'lightColumn') drawLightColumn(target, effect, age);
     else if (kind === 'stigma') drawStigma(target, effect, age, fade);
-    else if (kind === 'blast' || kind === 'portal') {
+    else if (kind === 'impact' || kind === 'erasedShot') {
+      const impact = kind === 'impact';
+      target.globalAlpha *= fade;
+      target.lineWidth = impact ? 1.5 : 1.2;
+      target.strokeStyle = color;
+      target.beginPath();
+      target.arc(x, y, impact ? 3 + 12 * (1 - fade) : 4 + 9 * (1 - fade), 0, Math.PI * 2);
+      target.stroke();
+      if (impact) {
+        const size = 2 + 3 * (1 - fade);
+        target.beginPath();
+        target.moveTo(x - size, y - size); target.lineTo(x + size, y + size);
+        target.moveTo(x + size, y - size); target.lineTo(x - size, y + size);
+        target.stroke();
+      }
+    } else if (kind === 'blast' || kind === 'portal') {
       target.beginPath();
       const size = kind === 'blast' ? 1 - fade * .55 : 1.25 - fade * .45;
       target.arc(x, y, radius * size, 0, Math.PI * 2);
@@ -4062,7 +4123,8 @@
     const timing = shakeTuning.defeatTiming.df;
     if (defeatedAt >= timing.core) return;
     const { scale, svgCenter } = bossTuning.df;
-    const { x, y, tier, age, color } = boss;
+    const { x, y, tier, age } = boss;
+    const color = boss.flash > 0 ? '#ffffff' : boss.color;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
@@ -4116,7 +4178,8 @@
 
   function drawBoss(boss) {
     if (boss.kind === 'df') { drawDf(boss); return; }
-    const { x, y, age, tier, color } = boss;
+    const { x, y, age, tier } = boss;
+    const color = boss.flash > 0 ? '#ffffff' : boss.color;
     const wait = boss.nextAttack - age;
     const charge = boss.attack ? 0 : clamp(1 - wait / .38, 0, 1);
     const rim = charge > 0 ? '#ffd1ce' : color;
@@ -4155,7 +4218,7 @@
   function drawTurret(turret) {
     const { x, y, boss, hp, maxHp, color } = turret;
     const angle = Math.atan2(game.player.y - y, game.player.x - x);
-    const stroke = boss.attack?.beams.some((beam) => beam.origin() === turret) ? '#fff2cc' : color;
+    const stroke = turret.flash > 0 ? '#ffffff' : boss.attack?.beams.some((beam) => beam.origin() === turret) ? '#fff2cc' : color;
     polygon(x, y, 22, 4, Math.PI / 4, stroke, '#382b28');
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -4213,9 +4276,9 @@
       return;
     }
     const { x, y, radius, type } = enemy;
-    let color = enemy.color;
+    let color = enemy.flash > 0 ? '#ffffff' : enemy.color;
     if (type === 'charger' && enemy.warning > 0) {
-      color = '#fff2b9';
+      if (!(enemy.flash > 0)) color = '#fff2b9';
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + Math.cos(enemy.rushAngle) * width, y + Math.sin(enemy.rushAngle) * width);
@@ -4253,7 +4316,8 @@
   const transportHull = new Path2D('M-22 -18H22L29 -5V12L16 25H-16L-29 12V-5Z');
   const transportPanels = new Path2D('M-23 -5H-19M19 -5H23M-8 19H8');
 
-  function drawTransport({ x, y, color }) {
+  function drawTransport({ x, y, color, flash }) {
+    if (flash > 0) color = '#ffffff';
     ctx.save();
     ctx.translate(x, y);
     ctx.strokeStyle = color;
@@ -4304,19 +4368,18 @@
       ctx.lineTo(width + shakePadding, y);
     }
     ctx.stroke();
-    if (game.shock > 0) {
-      const progress = 1 - game.shock / .32;
-      ctx.beginPath();
-      ctx.arc(game.player.x, game.player.y, 35 + progress * width, 0, Math.PI * 2);
-      ctx.lineWidth = (settings.reduced ? 7 : 16) * (1 - progress);
-      ctx.strokeStyle = `rgba(191, 161, 255, ${(1 - progress) * (settings.reduced ? .5 : 1)})`;
-      ctx.stroke();
-    }
+    drawShockFeedback();
 
     for (const part of game.particles) {
-      ctx.globalAlpha = Math.min(1, part.life * 3);
-      ctx.fillStyle = part.color;
-      ctx.fillRect(part.x, part.y, 3, 3);
+      if (part.duration) {
+        const fade = part.life / part.duration;
+        ctx.globalAlpha = fade;
+        polygon(part.x, part.y, part.size * fade, 3, part.angle + (part.duration - part.life) * 7, part.color, part.color);
+      } else {
+        ctx.globalAlpha = Math.min(1, part.life * 3);
+        ctx.fillStyle = part.color;
+        ctx.fillRect(part.x, part.y, 3, 3);
+      }
     }
     ctx.globalAlpha = 1;
     drawIncoming();
@@ -4367,7 +4430,7 @@
     }
     const transition = game.transition?.kind;
     if (transition === 'game-over' || (transition === 'final-defeat' && game.transition.time >= shakeTuning.defeatTiming.df.core)) {
-      ctx.fillStyle = transition === 'game-over' ? `rgba(4, 7, 11, ${transitionProgress() * .73})` :
+      ctx.fillStyle = transition === 'game-over' ? `rgba(4, 7, 11, ${clamp((game.transition.time - 1) / 1.5, 0, 1) * .73})` :
         `rgba(180, 247, 224, ${(game.transition.duration - game.transition.time) * (settings.reduced ? .08 : .29)})`;
       ctx.fillRect(0, 0, width, height);
     }
@@ -4376,7 +4439,15 @@
     ctx.fillStyle = '#92aab1';
     const remaining = Math.max(0, Math.ceil(phaseDurations[sector()] - game.time));
     const clock = formatClock(remaining);
-    if (game.practice) ctx.fillText(`CREDIT ◇ ${game.credits}`, 17, height - 18);
+    if (game.practice) {
+      const credit = `CREDIT ◇ ${game.credits}`;
+      if (game.feedback.coin > 0) {
+        ctx.strokeStyle = `rgb(229 194 119 / ${game.feedback.coin / feedbackTuning.coin})`;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(12, height - 35, ctx.measureText(credit).width + 10, 24);
+      }
+      ctx.fillText(credit, 17, height - 18);
+    }
     else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${game.finishing !== null ? 'FINISHING' : clock}`, 17, height - 18);
   }
 
@@ -4404,16 +4475,74 @@
     ctx.restore();
   }
 
+  function feedbackRing(x, y, radius, color, width, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawShockFeedback() {
+    if (!game.feedback.shock) return;
+    const age = feedbackTuning.shock - game.feedback.shock;
+    for (const [delay, width] of [[0, 2.4], [.06, 1.5]]) {
+      const elapsed = age - delay;
+      if (elapsed < 0) continue;
+      const { x, y } = game.player;
+      feedbackRing(x, y, Math.min(90, 90 * elapsed / .36), '#a4e6ff', width,
+        game.feedback.shock / (feedbackTuning.shock - delay));
+    }
+  }
+
+  function drawPlayerFeedback() {
+    const { x, y } = game.player;
+    const { heal, graze } = game.feedback;
+    if (graze > 0) {
+      const fraction = graze / feedbackTuning.graze;
+      feedbackRing(x, y, 14 + 34 * fraction, '#a4e6ff', 2, fraction);
+    }
+    if (heal > 0) {
+      const fraction = heal / feedbackTuning.heal;
+      ctx.save();
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, 48);
+      glow.addColorStop(0, `rgb(125 235 169 / ${.35 * fraction})`);
+      glow.addColorStop(1, '#7deba900');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 48, y - 48, 96, 96);
+      ctx.restore();
+      feedbackRing(x, y, 28 + 8 * (1 - fraction), '#7deba9', 1.5, fraction);
+    }
+    const boost = game.boost > 0;
+    if (boost || game.zanshin > 0 || game.rage > 0) {
+      const count = boost ? 3 : 2;
+      const rotation = game.playTime * (boost ? 8 : 2);
+      ctx.save();
+      ctx.strokeStyle = boost ? '#f0ce83' : '#e8c77c';
+      ctx.lineWidth = boost ? 1.7 : 2;
+      for (let i = 0; i < count; i += 1) {
+        const angle = rotation + Math.PI * 2 * i / count;
+        ctx.beginPath();
+        ctx.arc(x, y, boost ? 31 : 28, angle, angle + (boost ? 1.1 : 1.8));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   function drawPlayer() {
     const { x, y, immunity, dodge, dodgeDuration, mirroredFor } = game.player;
     const direction = mirroredFor > 0 ? -1 : 1;
     const angle = dodge > 0 ? (1 - dodge / dodgeDuration) * Math.PI * 2 : 0;
     const projection = Math.cos(angle);
     const vertical = Math.max(.03, Math.abs(projection)) * (projection < 0 ? -1 : 1);
-    ctx.save();
-    if (immunity > 0 && Math.floor(immunity * 23) % 2) ctx.globalAlpha = .42;
-    drawShip(ctx, game.main.spec.id, x, y, shipScale, direction, vertical);
-    ctx.restore();
+    const sinceHit = (game.player.hitImmunityDuration ?? 0) - immunity;
+    const red = immunity > 0 && sinceHit >= 0 && (settings.reduced || Math.floor(sinceHit * 16) % 2 === 0);
+    drawPlayerFeedback();
+    drawShip(ctx, game.main.spec.id, x, y, shipScale, direction, vertical, red ? '#ff7777' : null);
 
     if (dodge > 0) {
       ctx.beginPath();

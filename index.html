@@ -320,8 +320,8 @@
     { id: 'blast', name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', mark: '✷', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
     { id: 'vertical', name: '青の狭間', text: '起点弾の命中地点か射程限界で縦ビームを出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', mark: '│', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
     { id: 'laser', name: '放課後の速度', text: '前方へ有限長の貫通レーザーを撃つ', specialText: 'より長く太い高威力のレーザー', color: '#f6f487', mark: '═', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
-    { id: 'chain', name: '近くの狙撃', text: '最寄りの敵へ弾を飛ばし、別の敵へ連鎖する', specialText: '巨大な連鎖弾が移動経路上の敵にも当たる', color: '#9bd2fa', mark: '⌁', attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
-    { id: 'stigma', name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', mark: '●', attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
+    { id: 'chain', name: '近くの狙撃', text: '最寄りの敵へ弾を飛ばし、別の敵へ連鎖する', specialText: '大型の徹甲弾が移動経路上の敵にも当たる', color: '#9bd2fa', subOpacity: .8, mark: '⌁', attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
+    { id: 'stigma', name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, mark: '●', attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
     { id: 'punish', name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', mark: '»', attack: 'punish', interval: .68, damage: 47, ct: 7, special: { volleys: 1 } },
     { id: 'sword', name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げの後に反転して斬る', color: '#83f4ce', mark: '†', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: .19 } },
     { id: 'deception', name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff', mark: '▱' },
@@ -723,17 +723,18 @@
     return [base[0] - extra, ...base, base.at(-1) + extra];
   }
 
-  function fireVolley(weapon, multiplier, enhanced = false, index = 0, source = attackSource(weapon, enhanced)) {
+  function fireVolley(weapon, multiplier, enhanced = false, index = 0, source = attackSource(weapon, enhanced), secondary = !enhanced && weapon !== game.main) {
     if (!source) return;
     const { x, y } = game.player;
     const { spec, level } = source;
+    const opacity = secondary ? spec.subOpacity ?? .76 : 1;
     const damage = spec.damage * levelPower(level) * damageMultiplier() * multiplier * (enhanced ? 1.8 : 1);
     if (spec.attack) {
-      if (fireSpecialPattern({ x, y, weapon, spec, source, damage, enhanced, index, color: spec.color, level, multiplier }, spec.attack) === false) return;
+      if (fireSpecialPattern({ x, y, weapon, spec, source, damage, enhanced, index, color: spec.color, opacity, secondary, level, multiplier }, spec.attack) === false) return;
     } else {
       const angles = volleyAngles(spec, level, enhanced);
       angles.forEach((angle, i) => {
-        game.shots.push({ weapon, spec, damage, enhanced, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
+        game.shots.push({ weapon, spec, damage, enhanced, opacity, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
       });
     }
     if (weapon.spec.id !== 'deception' && index === 0) game.history[enhanced ? 'enhanced' : 'normal'] = source;
@@ -761,6 +762,7 @@
         hops: (enhanced ? 5 : 3) + size, hits: new Set(), radius: enhanced ? 19 : 6 };
       shot.target = nextChainTarget(shot);
       if (!shot.target) return false;
+      shot.angle = Math.atan2(shot.target.y - y, shot.target.x - x);
       game.shots.push(shot);
     } else if (pattern === 'stigma') {
       const radius = (enhanced ? 105 : 61) + size * 8;
@@ -782,7 +784,7 @@
       const [from, to] = index === 0 ? [4 * angle, -angle] : enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle];
       const radius = (index === 1 && enhanced ? 116 : 70) + size * 8;
       strikeArc(attack, { x, y }, radius, from, to, enhanced ? 29 : 22, true);
-      if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, source: attack.source, multiplier: attack.multiplier, index: 1, time: .19, enhanced: false });
+      if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, source: attack.source, multiplier: attack.multiplier, secondary: attack.secondary, index: 1, time: .19, enhanced: false });
       if (index === 1 && enhanced) game.player.mirroredFor = .24;
     }
   }
@@ -795,7 +797,7 @@
   }
 
   function addEffect(attack, kind, life, geometry) {
-    game.effects.push({ kind, color: attack.color, ...geometry, life, duration: life });
+    game.effects.push({ kind, color: attack.color, opacity: attack.opacity, ...geometry, life, duration: life });
   }
 
   function strikeArc(attack, center, radius, from, to, thickness, sword = false) {
@@ -858,7 +860,7 @@
     game.volleys = [];
     for (const volley of volleys) {
       volley.time -= dt;
-      if (volley.time <= 0) fireVolley(volley.weapon, volley.multiplier, volley.enhanced, volley.index, volley.source);
+      if (volley.time <= 0) fireVolley(volley.weapon, volley.multiplier, volley.enhanced, volley.index, volley.source, volley.secondary);
       else game.volleys.push(volley);
       if (game.transition) return;
     }
@@ -1220,6 +1222,7 @@
     if (!target) { shot.life = 0; return; }
     const origin = { x: shot.x, y: shot.y };
     const gap = distance(shot, target);
+    if (gap) shot.angle = Math.atan2(target.y - shot.y, target.x - shot.x);
     const step = Math.min(gap, (shot.enhanced ? 940 : 780) * dt);
     const fraction = gap ? step / gap : 1;
     shot.x += (target.x - shot.x) * fraction;
@@ -1239,6 +1242,7 @@
     shot.hops -= 1;
     shot.target = shot.hops > 0 ? nextChainTarget(shot) : null;
     if (!shot.target) shot.life = 0;
+    else shot.angle = Math.atan2(shot.target.y - shot.y, shot.target.x - shot.x);
   }
 
   function updateDamageZones(dt) {
@@ -2058,7 +2062,7 @@
       if (from < 0 || from >= waypoints.length - 1) return;
       const [x, y] = waypoints[from];
       const [tx, ty] = waypoints[from + 1];
-      drawOrb(demoCtx, x + (tx - x) * (path % 1), y + (ty - y) * (path % 1), enhanced ? 10 : 4, color);
+      drawPiercingRound(demoCtx, x + (tx - x) * (path % 1), y + (ty - y) * (path % 1), Math.atan2(ty - y, tx - x), enhanced, .6);
     } else if (item.attack === 'stigma' && t >= .2) {
       drawEffect(demoCtx, { kind: 'stigma', x: 183, y: 62, color, radius: (enhanced ? 43 : 27) + level * 2, life: 1.8 - t, duration: 1.5 });
     } else if (item.attack === 'punish') {
@@ -2083,11 +2087,38 @@
     }
   }
 
-  function drawOrb(target, x, y, radius, color) {
+  const piercingRound = {
+    normal: { length: 22, width: 8, trail: 38, trailWidth: 3 },
+    enhanced: { length: 48, width: 18, trail: 70, trailWidth: 8 },
+  };
+
+  function drawPiercingRound(target, x, y, angle, enhanced, scale = 1) {
+    const { length, width, trail, trailWidth } = piercingRound[enhanced ? 'enhanced' : 'normal'];
+    const half = length / 2;
+    const radius = width / 2;
+    target.save();
+    target.translate(x, y);
+    target.rotate(angle);
+    target.scale(scale, scale);
+    const wake = target.createLinearGradient(-half - trail, 0, -half, 0);
+    wake.addColorStop(0, '#8bd3ff00');
+    wake.addColorStop(1, '#bcf1ffdc');
+    target.fillStyle = wake;
+    target.fillRect(-half - trail, -trailWidth / 2, trail + 1, trailWidth);
+    const metal = target.createLinearGradient(0, -radius, 0, radius);
+    metal.addColorStop(0, '#f1f7fc');
+    metal.addColorStop(.5, '#b6c6d2');
+    metal.addColorStop(1, '#617d94');
+    target.fillStyle = metal;
     target.beginPath();
-    target.arc(x, y, radius, 0, Math.PI * 2);
-    target.fillStyle = color;
+    target.moveTo(-half, -radius);
+    target.lineTo(half * .3, -radius);
+    target.lineTo(half, 0);
+    target.lineTo(half * .3, radius);
+    target.lineTo(-half, radius);
+    target.closePath();
     target.fill();
+    target.restore();
   }
 
   function drawLaser(target, from, to, y, thickness, color) {
@@ -2100,19 +2131,20 @@
   function drawEffect(target, effect) {
     const { kind, x, y, radius, color, life, duration } = effect;
     const fade = clamp(life / duration, 0, 1);
+    const opacity = effect.opacity ?? 1;
     target.save();
     if (kind === 'arc') {
       target.beginPath();
       target.arc(x, y, radius, effect.from, effect.to, effect.reversed === true);
       target.strokeStyle = color;
       target.lineWidth = effect.thickness * (.5 + fade * .5);
-      target.globalAlpha = fade;
+      target.globalAlpha = fade * opacity;
       target.stroke();
       if (effect.sword) {
         const angle = effect.from + (effect.to - effect.from) * (1 - fade);
         target.translate(x, y);
         target.rotate(angle);
-        target.globalAlpha = 1;
+        target.globalAlpha = opacity;
         target.fillStyle = '#e7fff5';
         target.beginPath();
         target.moveTo(11, -3);
@@ -2128,21 +2160,21 @@
       target.arc(x, y, radius * (1 - fade * .55), 0, Math.PI * 2);
       target.fillStyle = target.strokeStyle = color;
       target.lineWidth = 4;
-      target.globalAlpha = fade * .35;
+      target.globalAlpha = fade * .35 * opacity;
       target.fill();
-      target.globalAlpha = fade;
+      target.globalAlpha = fade * opacity;
       target.stroke();
     } else if (kind === 'vertical') {
-      target.globalAlpha = fade * .55;
+      target.globalAlpha = fade * .55 * opacity;
       target.fillStyle = color;
       target.fillRect(x - radius * fade, 0, radius * fade * 2, effect.height);
-      target.globalAlpha = fade;
+      target.globalAlpha = fade * opacity;
       target.fillStyle = '#e1efff';
       target.fillRect(x - 2, 0, 4, effect.height);
     } else if (kind === 'stigma') {
       target.beginPath();
       target.arc(x, y, radius, 0, Math.PI * 2);
-      target.globalAlpha = Math.min(1, fade * 5);
+      target.globalAlpha = Math.min(1, fade * 5) * opacity;
       const glow = target.createRadialGradient(x, y, radius * .42, x, y, radius);
       glow.addColorStop(0, '#050609');
       glow.addColorStop(.88, '#201518');
@@ -2153,7 +2185,7 @@
       target.beginPath();
       target.arc(x, y, radius * (1.25 - fade * .45), 0, Math.PI * 2);
       target.lineWidth = 2;
-      target.globalAlpha = fade;
+      target.globalAlpha = fade * opacity;
       target.strokeStyle = color;
       target.stroke();
     }
@@ -2340,12 +2372,13 @@
     ctx.lineCap = 'round';
     for (const effect of game.effects) drawEffect(ctx, effect);
     for (const shot of game.shots) {
+      ctx.globalAlpha = shot.opacity ?? 1;
       if (shot.kind === 'laser') {
         drawLaser(ctx, Math.max(shot.origin, shot.x - shot.length), shot.x, shot.y, shot.radius * 2, shot.spec.color);
         continue;
       }
       if (shot.kind === 'chain') {
-        drawOrb(ctx, shot.x, shot.y, shot.radius, shot.color);
+        drawPiercingRound(ctx, shot.x, shot.y, shot.angle, shot.enhanced);
         continue;
       }
       ctx.lineWidth = shot.enhanced ? 4 : 3;
@@ -2355,6 +2388,7 @@
       ctx.lineTo(shot.x, shot.y);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
     for (const hazard of game.hazards) {
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, 5, 0, Math.PI * 2);

@@ -39,6 +39,11 @@
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
   .boss-hp { position: absolute; height: 4px; inset: 0 0 auto; background: #41252e; }
   .boss-hp span { display: block; height: 100%; background: #f78996; transform-origin: left; }
+  .battle-banner { position: absolute; inset: 50% 0 auto; transform: translateY(-50%); display: grid; justify-items: center; gap: 3px;
+    padding: clamp(6px, 2vw, 19px); background: #0b1723cf; border-block: 1px solid #618d9f88; color: #e1f8f1; text-align: center; pointer-events: none; }
+  .battle-banner strong { font: 600 clamp(18px, 4vw, 45px) ui-monospace, monospace; letter-spacing: .16em; }
+  .battle-banner.danger { background: #28141bd9; border-color: #f7899688; color: #ffc6ce; }
+  .battle-banner.danger .label { color: #f5a5af; }
   canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
   aside { border-left: 1px solid var(--line); padding: 18px; background: #121d25; }
   h1, h2, p { margin: 0; }
@@ -147,6 +152,7 @@
         <canvas id="field" width="880" height="495" tabindex="-1" aria-label="シューティングのプレイ領域"></canvas>
         <button class="guide-reset" type="button" id="reset" hidden>RESET</button>
         <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
+        <div class="battle-banner" id="battle-banner" hidden><span class="label" id="banner-detail"></span><strong id="banner-title"></strong></div>
         <div class="sheet pause-sheet" id="paused" role="dialog" aria-label="ポーズ" hidden>
           <div class="pause-panel" id="pause-menu">
             <h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button>
@@ -341,6 +347,7 @@
   ];
   const phasesPerSector = 5;
   const phaseDurations = [45, 60, 75];
+  const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'game-over': 2.5, 'game-clear': 2.5 };
   const bosses = [
     { kind: 'armor', name: '回転多層装甲', hp: 840, radius: 54, color: '#f18b96', contact: 19, period: [2.15, 1.8, 1.46], shotSpeed: [185, 205, 230] },
     { kind: 'fortress', name: '大型要塞', hp: 1650, radius: 54, color: '#fac081', contact: 24, period: [2.05, 1.75, 1.4], shotSpeed: [190, 215, 235], turrets: 250 },
@@ -542,7 +549,7 @@
     game.shock = 0;
     game.autoSp = 0;
     game.boss = null;
-    game.victoryTime = 0;
+    game.transition = null;
     if (isBossPhase()) {
       const spec = bosses[sector()];
       game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: width + 100, y: height / 2, tier: 0, fire: 1.8, salvo: 0 };
@@ -559,6 +566,7 @@
     for (const weapon of game.loadout.filter(Boolean)) Object.assign(weapon, { cooldown: 0, fire: 0, burstLeft: 0, normalSource: null });
     if (game.lesson >= 3) game.nextWave = Infinity;
     game.practiceShot = 1.2;
+    if (!practice) enterTransition(isBossPhase() ? 'warning' : 'ready');
     presentBattle();
   }
 
@@ -794,7 +802,7 @@
       const { spec } = weapon.normalSource;
       const index = (spec.burst || 1) - weapon.burstLeft;
       fireVolley(weapon, main ? 1 : Math.min(1, .5 + abilityEffect('subPower') / 100), false, index, weapon.normalSource);
-      if (game.victoryTime > 0) return;
+      if (game.transition) return;
       weapon.burstLeft -= 1;
       weapon.fire += (weapon.burstLeft > 0 ? .085 : spec.interval) * timingScale(weapon);
     }
@@ -811,7 +819,7 @@
       volley.time -= dt;
       if (volley.time <= 0) fireVolley(volley.weapon, volley.multiplier, volley.enhanced, volley.index, volley.source);
       else game.volleys.push(volley);
-      if (game.victoryTime > 0) return;
+      if (game.transition) return;
     }
   }
 
@@ -961,7 +969,7 @@
     burst(p.x, p.y, '#80edd3', 12);
   }
 
-  function updatePlayer(dt) {
+  function movePlayer(dt) {
     const p = game.player;
     const dx = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
     const dy = Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
@@ -969,6 +977,11 @@
     const speed = tuning.speed * (p.dodge > 0 ? 1 + abilityEffect('dash') / 100 : 1);
     p.x = clamp(p.x + dx / length * speed * dt, 18, width - 22);
     p.y = clamp(p.y + dy / length * speed * dt, 18, height - 18);
+  }
+
+  function updatePlayer(dt) {
+    const p = game.player;
+    movePlayer(dt);
     if (p.dodge > 0 && p.dodge <= dt && game.abilities.has('zanshin')) game.zanshin = abilityBuffTime;
     p.dodge = Math.max(0, p.dodge - dt);
     p.immunity = Math.max(0, p.immunity - dt);
@@ -1177,7 +1190,7 @@
         return true;
       });
     }
-    if (step < gap || game.victoryTime > 0) return;
+    if (step < gap || game.transition) return;
     damageEnemy(target, shot.damage, shot.weapon);
     shot.hits.add(target);
     addEffect(shot, 'portal', .18, { x: shot.x, y: shot.y, radius: shot.radius + 7 });
@@ -1204,24 +1217,21 @@
       if (zone.nextPulse > 0) continue;
       zone.nextPulse += .3;
       damageArea(attack, (enemy) => hitsEnemy(zone, enemy, radius));
-      if (game.victoryTime > 0) return;
+      if (game.transition) return;
     }
   }
 
   function defeat(enemy) {
     game.kills += 1;
     if (enemy.type === 'boss') {
-      burst(enemy.x, enemy.y, enemy.color, 100);
+      enterTransition('boss-defeat');
+      prepareBossDefeat(enemy);
       dropCoins(enemy, [2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 5, 10].map((value) => value + sector()), 72);
       for (const part of game.enemies) {
         if (part.type !== 'turret' || part.hp === 0) continue;
         part.hp = 0;
-        burst(part.x, part.y, part.color, 25);
       }
-      game.victoryTime = 1.25;
-      game.hazards = [];
-      game.shots = [];
-      game.volleys = [];
+      clearCombatProjectiles();
       return;
     }
     burst(enemy.x, enemy.y, enemy.color, 20);
@@ -1248,12 +1258,12 @@
     for (const shot of game.shots) {
       if (shot.kind === 'chain') {
         updateChain(shot, dt);
-        if (game.victoryTime > 0) break;
+        if (game.transition) break;
         continue;
       }
       if (shot.kind === 'vertical' || shot.kind === 'laser') {
         updateBeam(shot, dt);
-        if (game.victoryTime > 0) break;
+        if (game.transition) break;
         continue;
       }
       const spec = shot.spec ?? shot.weapon.spec;
@@ -1318,7 +1328,7 @@
     game.hitLabels.push({ x: point.x + random(-10, 10), y: point.y - 14, text: String(Math.max(1, Math.round(amount))), color, life: .55 });
   }
 
-  function updateCoins(dt) {
+  function updateCoins(dt, collectAll = false) {
     const p = game.player;
     for (const coin of game.coins) {
       const gap = distance(p, coin);
@@ -1326,8 +1336,8 @@
         awardCredit(coin.value);
         coin.collected = true;
         burst(coin.x, coin.y, '#f7ca79', 5);
-      } else if (gap < tuning.magnet || game.abilities.has('magnet') || game.victoryTime > 0) {
-        const step = Math.min(gap, (game.victoryTime > 0 ? 715 : 320) * dt) / gap;
+      } else if (gap < tuning.magnet || game.abilities.has('magnet') || collectAll) {
+        const step = Math.min(gap, (collectAll ? 865 : 320) * dt) / gap;
         coin.x += (p.x - coin.x) * step;
         coin.y += (p.y - coin.y) * step;
       } else {
@@ -1340,6 +1350,10 @@
       game.stats.missed += coin.value;
       return false;
     });
+    updateVisuals(dt);
+  }
+
+  function updateVisuals(dt) {
     for (const part of game.particles) {
       part.x += part.vx * dt;
       part.y += part.vy * dt;
@@ -1426,11 +1440,13 @@
     }
     get('buff').hidden = !game.barrier;
     if (game.boss) {
-      const bossHp = Math.max(0, game.boss.hp);
+      const ratio = game.transition?.kind === 'warning' ? transitionProgress() : 1;
+      const bossHp = Math.max(0, game.boss.hp) * ratio;
       get('boss-hp').firstElementChild.style.transform = `scaleX(${bossHp / game.boss.maxHp})`;
       get('boss-hp').setAttribute('aria-valuemax', game.boss.maxHp);
       get('boss-hp').setAttribute('aria-valuenow', Math.round(bossHp));
     }
+    renderBanner();
   }
 
   function updateInventory() {
@@ -1459,7 +1475,7 @@
   function finish(clear, heading = clear ? 'GAME CLEAR' : 'GAME OVER') {
     game.totalTime += game.time;
     if (clear) {
-      for (const coin of game.coins) awardCredit(coin.value);
+      settleCoins();
       game.barrier = false;
       game.boost = 0;
       resetAbilityBuffs();
@@ -1471,6 +1487,11 @@
     get('result-time').textContent = `${Math.floor(game.totalTime + .001)}秒`;
     renderResult();
     show('result', 'retry');
+  }
+
+  function settleCoins() {
+    for (const coin of game.coins) awardCredit(coin.value);
+    game.coins = [];
   }
 
   function renderResult() {
@@ -1507,27 +1528,115 @@
   }
 
   function update(dt) {
+    if (game.transition) { updateTransition(dt); return; }
     const timed = !game.practice && !isBossPhase();
     const phaseTime = phaseDurations[sector()];
-    if (game.victoryTime > 0) {
-      updateCoins(dt);
-      updateHud();
-      game.victoryTime -= dt;
-      if (game.victoryTime <= 0) finish(true);
+    game.time = timed ? Math.min(phaseTime, game.time + dt) : game.time + dt;
+    if (timed && game.time >= phaseTime) {
+      enterTransition('clear');
+      clearCombatProjectiles();
+      game.enemies = [];
       return;
     }
-    game.time = timed ? Math.min(phaseTime, game.time + dt) : game.time + dt;
-    if (timed && game.time >= phaseTime) return finish(true);
     updateSpecials(dt);
     updatePlayer(dt);
     if (!game.practice || game.lesson === 1 || game.lesson === 2 || game.boost > 0) updateWeapons(dt);
-    if (game.victoryTime > 0) return;
+    if (game.transition) return;
     updateEnemies(dt);
-    if (game.player.hp === 0) return finish(false);
+    if (game.player.hp === 0) {
+      enterTransition('game-over');
+      clearCombatProjectiles();
+      const { x, y } = game.player;
+      burst(x, y, game.main.spec.color, 54);
+      addEffect({ color: '#ffc0c8' }, 'blast', .55, { x, y, radius: 70 });
+      sound('break');
+      return;
+    }
     updateDamageZones(dt);
-    updateShots(dt);
+    if (!game.transition) updateShots(dt);
     updateCoins(dt);
     updateHud();
+  }
+
+  function enterTransition(kind) {
+    game.transition = { kind, time: 0, duration: transitionDurations[kind] };
+    renderBanner();
+    if (['ready', 'warning', 'clear', 'game-clear'].includes(kind)) sound('signal');
+  }
+
+  function clearCombatProjectiles() {
+    for (const key of ['queue', 'hazards', 'shots', 'volleys', 'repeats']) game[key] = [];
+  }
+
+  function transitionProgress() {
+    const { time, duration } = game.transition;
+    return clamp(time / duration, 0, 1);
+  }
+
+  function prepareBossDefeat(boss) {
+    const { x, y, color, kind } = boss;
+    const center = { x, y, color, radius: 112 };
+    const parts = kind === 'prism' ? boss.parts :
+      kind === 'fortress' ? [y - 86, y + 86, y - 39, y + 39].map((py) => ({ x: x - 24, y: py })) :
+      Array.from({ length: 6 }, (_, i) => ({ x: x + 60 * Math.cos(i * Math.PI / 3), y: y + 60 * Math.sin(i * Math.PI / 3) }));
+    game.transition.defeat = { boss, parts, events: [
+      ...(kind === 'prism' ? [] : parts.map((part, i) => ({ ...part, color, radius: 42, at: kind === 'armor' ? .1 + i * .075 : .14 + i * .3 }))),
+      { ...center, at: kind === 'armor' ? .73 : kind === 'fortress' ? 1.4 : 1.05 },
+    ] };
+  }
+
+  function updateTransition(dt) {
+    const transition = game.transition;
+    transition.time = Math.min(transition.duration, transition.time + dt);
+    const kind = transition.kind;
+    if (kind === 'ready' || kind === 'warning') movePlayer(dt);
+    if (kind === 'warning') {
+      const boss = game.boss;
+      const progress = transitionProgress();
+      boss.x = width + 100 - (width + 100 - width * .81) * (1 - (1 - progress) ** 2);
+      if (boss.kind === 'prism') boss.parts = deployedParts(boss);
+      for (const part of game.enemies) if (part.type === 'turret') part.x = boss.x - 28;
+    } else if (kind === 'boss-defeat') {
+      const events = transition.defeat.events;
+      while (events.length && transition.time >= events[0].at) {
+        const { x, y, color, radius } = events.shift();
+        burst(x, y, color, radius > 90 ? 80 : 18);
+        addEffect({ color }, 'blast', .6, { x, y, radius });
+        game.shake = radius > 90 ? .55 : .17;
+        sound('break');
+      }
+    }
+    if (kind !== 'game-over') updateCoins(dt, kind === 'clear' || kind === 'boss-defeat');
+    else updateVisuals(dt);
+    updateHud();
+    if (transition.time < transition.duration) return;
+    game.transition = null;
+    if (kind === 'ready' || kind === 'warning') {
+      updateHud();
+    } else if (kind === 'boss-defeat' && game.phase === finalPhase) {
+      settleCoins();
+      enterTransition('game-clear');
+    } else {
+      finish(kind !== 'game-over');
+    }
+  }
+
+  function renderBanner() {
+    const kind = game.transition?.kind;
+    const labels = {
+      ready: [`PHASE ${phaseLabel()}`, game.transition?.time < 1 ? 'READY' : 'START'],
+      warning: ['BOSS APPROACHING', 'WARNING'],
+      clear: [`PHASE ${phaseLabel()}`, 'CLEAR'],
+      'game-over': ['', 'GAME OVER'],
+      'game-clear': ['', 'GAME CLEAR'],
+    };
+    const banner = get('battle-banner');
+    banner.hidden = !(kind in labels);
+    if (banner.hidden) return;
+    banner.classList.toggle('danger', kind === 'warning' || kind === 'game-over');
+    const [detail, title] = labels[kind];
+    get('banner-detail').textContent = detail;
+    get('banner-title').textContent = title;
   }
 
   function phaseLabel() {
@@ -2032,6 +2141,22 @@
     }
   }
 
+  function drawBossDefeat(transition) {
+    const { boss, parts } = transition.defeat;
+    const t = transition.time;
+    const blastAt = boss.kind === 'armor' ? .73 : boss.kind === 'fortress' ? 1.4 : 1.05;
+    if (t >= blastAt) return;
+    const flash = Math.sin(t * 38) > .2 && !settings.reduced;
+    const color = flash ? '#fff3ec' : boss.color;
+    polygon(boss.x, boss.y, 30 + t * 9, boss.kind === 'fortress' ? 4 : 6, t * 2.7, color, '#503249');
+    for (const [i, part] of parts.entries()) {
+      const vanish = boss.kind === 'armor' ? .1 + i * .075 : .14 + i * .3;
+      if (boss.kind !== 'prism' && t > vanish + .28) continue;
+      const pull = boss.kind === 'prism' ? Math.max(0, 1 - t / blastAt) : boss.kind === 'armor' ? 1 + t * 1.2 : 1;
+      polygon(boss.x + (part.x - boss.x) * pull, boss.y + (part.y - boss.y) * pull, 12, i % 2 ? 3 : 4, t * 4, color, '#4b2b37');
+    }
+  }
+
   function draw() {
     ctx.fillStyle = '#0b131c';
     ctx.fillRect(0, 0, width, height);
@@ -2068,6 +2193,7 @@
       if (enemy.type === 'turret') { drawTurret(enemy); continue; }
       drawFoe(enemy);
     }
+    if (game.transition?.kind === 'boss-defeat') drawBossDefeat(game.transition);
     for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
 
     ctx.lineCap = 'round';
@@ -2097,10 +2223,12 @@
 
     const { x, y, immunity, dodge: dodging, mirroredFor } = game.player;
     const color = game.main.spec.color;
-    if (immunity > 0 && Math.floor(immunity * 23) % 2) ctx.globalAlpha = .42;
-    const direction = mirroredFor > 0 ? -1 : 1;
-    outline([[x + 20 * direction, y], [x - 16 * direction, y - 13], [x - 8 * direction, y], [x - 16 * direction, y + 13]], color, `${color}35`, 2);
-    polygon(x + 1, y, 5, 4, 0, color, color);
+    if (game.transition?.kind !== 'game-over') {
+      if (immunity > 0 && Math.floor(immunity * 23) % 2) ctx.globalAlpha = .42;
+      const direction = mirroredFor > 0 ? -1 : 1;
+      outline([[x + 20 * direction, y], [x - 16 * direction, y - 13], [x - 8 * direction, y], [x - 16 * direction, y + 13]], color, `${color}35`, 2);
+      polygon(x + 1, y, 5, 4, 0, color, color);
+    }
     ctx.globalAlpha = 1;
     if (dodging > 0) {
       ctx.beginPath();
@@ -2111,6 +2239,12 @@
     }
     if (settings.damage) drawHitLabels();
     ctx.restore();
+    const transition = game.transition?.kind;
+    if (transition === 'game-over' || transition === 'game-clear') {
+      ctx.fillStyle = transition === 'game-over' ? `rgba(4, 7, 11, ${transitionProgress() * .73})` :
+        `rgba(180, 247, 224, ${(1 - transitionProgress()) * (settings.reduced ? .08 : .29)})`;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     ctx.font = '14px monospace';
     ctx.fillStyle = '#92aab1';
@@ -2330,7 +2464,7 @@
     if (screen !== 'play' || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
-    } else if (!game.paused && game.victoryTime <= 0 && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
+    } else if (!game.paused && !game.transition && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
       if ((game.practice && game.lesson !== 4) || (event.code === 'Enter' && document.activeElement.tagName === 'BUTTON')) return;
       event.preventDefault();
       if (event.repeat) return;
@@ -2339,12 +2473,12 @@
         game.skill = (game.skill + 1) % skills.length;
         updateHud();
       }
-    } else if (!game.paused && game.victoryTime <= 0 && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
+    } else if (!game.paused && !game.transition && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
       if (!event.repeat && (!game.practice || game.lesson === 2)) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
     } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
       event.preventDefault();
       if (event.code === 'Space') {
-        if (!event.repeat && game.victoryTime <= 0 && (!game.practice || game.lesson >= 3)) dodge();
+        if (!event.repeat && !game.transition && (!game.practice || game.lesson >= 3)) dodge();
       } else keys.add(event.code);
     }
   });

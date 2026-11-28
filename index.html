@@ -13,7 +13,7 @@
   button:hover, button:focus-visible { border-color: var(--mint); }
   button:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
   [hidden] { display: none !important; }
-  main { width: min(100%, 1120px); background: #101920; border: 1px solid var(--line); }
+  main { width: min(100%, 1120px); min-width: 768px; background: #101920; border: 1px solid var(--line); }
   main:has(> #play:not([hidden]) > #play-layout:not(.guide-layout)) { width: calc(var(--battle-width) + var(--battle-hud-width) + 2px); }
   .top, nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 20px; }
   .top { border-bottom: 1px solid var(--line); min-height: 62px; }
@@ -71,6 +71,7 @@
   .guide-layout { grid-template-columns: var(--guide-columns); }
   .guide-layout > aside { contain: size; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
   .guide-layout #practice-info { display: flow-root; height: 100%; margin: 0; }
+  :root[data-display="pc"] #play:is([data-lesson="2"], [data-lesson="3"], [data-lesson="4"]) #practice-info { height: auto; }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
   .boss-hp { position: absolute; height: 4px; inset: 0 0 auto; background: #41252e; }
   .boss-hp span { display: block; height: 100%; background: #f78996; transform-origin: left; }
@@ -151,10 +152,6 @@
   .initial-summary { margin: 0 0 16px; max-width: 640px; }
   .initial-summary h3 { margin: 0 0 5px; font-size: 16px; }
   .initial-summary .detail-rows > div { grid-template-columns: minmax(5.5em, 8em) minmax(0, 1fr); }
-  @container (max-width: 240px) {
-    .detail-rows > div { grid-template-columns: minmax(0, 1fr); }
-  }
-  .preview { container-type: inline-size; }
   .panel { padding: clamp(22px, 5vw, 52px); }
   .panel h2 { margin-bottom: 14px; }
   .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
@@ -242,26 +239,6 @@
   .result-stats dt { color: var(--muted); }
   .result-foot { margin-top: 12px; }
   .result-foot .credits { margin: 3px 0 0; }
-  @media (max-width: 690px) {
-    body { padding: 10px; }
-    #play { --guide-columns: minmax(0, 1fr); }
-    #play:has(> .guide-layout) .top { grid-template-rows: 26px 18px 28px; row-gap: 4px; }
-    #play:has(> .guide-layout) .play-vitals { grid-area: 1 / 1; }
-    #play:has(> .guide-layout) #mode { grid-area: 2 / 1; padding-inline: 8px; }
-    #guide-exit { grid-area: 3 / 1; margin-inline-end: 8px; }
-    .choices, .result-main, .result-stats { grid-template-columns: 1fr; }
-    .result { aspect-ratio: auto; }
-    nav { flex-wrap: wrap; gap: 8px; }
-    .guide-layout > aside { block-size: clamp(170px, 32dvh, 250px); border-left: 0; border-top: 1px solid var(--line); }
-    .guide-layout .slots { max-width: 190px; }
-    .guide-footer { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline: 8px; }
-    .guide-footer .guide-dots { grid-area: 1 / 1 / 2 / -1; }
-    #practice-back { grid-area: 2 / 1; width: 64px; }
-    .guide-footer-actions { grid-area: 2 / 2 / 3 / -1; gap: 6px; }
-    .guide-footer button { font-size: 12px; padding-inline: 4px; }
-    #reset { width: 64px; }
-    #next { width: 120px; }
-  }
   #touch-zone, #touch-dodge, #guide-resume-sheet, #orientation-notice, #mobile-buffs, #pause-abilities,
   #mobile-field-label, #guide-weapon-controls, #mobile-skill-controls:empty { display: none; }
   :root[data-display="mobile"] {
@@ -394,6 +371,7 @@
   :root[data-display="mobile"] .preview h2 { font-size: 12px; margin: 0; }
   :root[data-display="mobile"] .preview-media { width: min(100%, 210px); }
   :root[data-display="mobile"] .detail-rows > div { padding: 3px 0; }
+  :root[data-display="mobile"] .preview .detail-rows > div { grid-template-columns: minmax(0, 1fr); }
   :root[data-display="mobile"] .detail-rows :is(dt, dd) { font-size: 10px; }
   :root[data-display="mobile"] #shop-status { min-block-size: 1lh; font-size: 10px; }
   :root[data-display="mobile"] .panel { padding: 8px; }
@@ -428,11 +406,11 @@
   :root[data-display="mobile"] #play:has(> .guide-layout) .play-vitals { grid-area: 1 / 1 / 3 / 2; }
   :root[data-display="mobile"] #play:has(> .guide-layout) #mode { grid-area: 1 / 2; }
   :root[data-display="mobile"] #play:has(> .guide-layout) #guide-exit { grid-area: 2 / 2; }
-  :root[data-display="mobile"] .guide-footer { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); padding: 4px 8px; }
-  :root[data-display="mobile"] .guide-footer .guide-dots { grid-area: 1 / 2; }
-  :root[data-display="mobile"] #practice-back { grid-area: 1 / 1; }
-  :root[data-display="mobile"] .guide-footer-actions { grid-area: 1 / 3; }
-  :root[data-display="mobile"] .guide-footer button { height: 30px; }
+  :root[data-display="mobile"] .guide-footer { gap: 6px; padding: 4px 8px; }
+  :root[data-display="mobile"] .guide-footer-actions { gap: 6px; }
+  :root[data-display="mobile"] .guide-footer button { height: 30px; padding-inline: 4px; font-size: clamp(10px, 2cqw, 13px); }
+  :root[data-display="mobile"] :is(#practice-back, #reset) { width: clamp(44px, 11cqw, 84px); }
+  :root[data-display="mobile"] #next { width: clamp(100px, 21cqw, 148px); }
   :root[data-display="mobile"] #guide-resume-sheet:not([hidden]) { display: grid; z-index: 6; }
   :root[data-display="mobile"][data-portrait] #orientation-notice {
     position: fixed; inset: 0; z-index: 12; display: grid; place-content: center; text-align: center; background: #080e14; padding: 18px;

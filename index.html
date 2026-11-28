@@ -130,9 +130,10 @@
   .slot { position: relative; }
   .slot .purchase-badge { position: absolute; z-index: 1; inset: auto -3px -6px; background: #284d43; color: #ccfff0;
     border: 1px solid #7bdbc4; padding: 1px 2px; text-align: center; font-size: 8px; white-space: nowrap; pointer-events: none; }
-  .preview { display: grid; grid-template-rows: 58px auto 138px 42px; gap: 8px; min-width: 0; border: 1px solid var(--line); padding: 14px; background: #101920; }
+  .preview { display: grid; grid-template-rows: 58px auto 138px 42px; gap: 8px; min-width: 0; min-height: 0;
+    overflow: hidden; border: 1px solid var(--line); padding: 14px; background: #101920; }
   .preview-heading { overflow-wrap: anywhere; }
-  .preview-media { aspect-ratio: 20 / 7; background: #0b131c; }
+  .preview-media { min-width: 0; max-width: 100%; overflow: hidden; aspect-ratio: 20 / 7; background: #0b131c; }
   .preview canvas { aspect-ratio: 20 / 7; }
   .preview-description { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-inline-end: 4px; }
   .preview-action button { height: 100%; }
@@ -505,8 +506,13 @@
   const ctx = canvas.getContext('2d');
   const width = canvas.width;
   const height = canvas.height;
+  const battleArena = { width, height };
   const demo = get('demo');
   const demoCtx = demo.getContext('2d');
+  const previewSize = { width: 320, height: 112 };
+  const previewArena = { width: 800, height: 280 };
+  const previewRuns = new WeakMap();
+  const comparisonRuns = new Map();
   const screens = ['play', 'briefing', 'select', 'result'];
   const keys = new Set();
   const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
@@ -1557,6 +1563,7 @@
   }
 
   function startShake(event, angle = 0) {
+    if (game.preview) return;
     game.shakes.push({ profile: shakeTuning.events[event], age: 0, angle });
   }
 
@@ -1591,6 +1598,7 @@
     for (let i = 0; i < volleys; i += 1) {
       game.volleys.push({ weapon, source, index: i, time: i * (spec.special.delay ?? 0), enhanced: true, multiplier: 1 });
     }
+    if (game.preview) return;
     const resonance = abilityEffect('resonance') / 100;
     if (resonance > 0) {
       for (const other of game.loadout) {
@@ -1635,7 +1643,7 @@
       });
       if (index === 0) shakeWeapon(spec, enhanced, 'shot');
     }
-    if (index === 0) {
+    if (index === 0 && !game.preview) {
       if (!game.transition) weaponSound(weapon, source, enhanced, secondary);
       if (weapon.spec.id !== 'deception') rememberAttack(source, enhanced);
     }
@@ -1663,7 +1671,7 @@
     } else if (pattern === 'laser') {
       game.shots.push({ ...attack, x: x + 15, origin: x, angle: 0, life: profile.life, kind: pattern, hits: new Set(),
         length: profile.length[mode] + size * profile.lengthGrowth, radius: profile.radius[mode] + size * profile.radiusGrowth });
-      addLaserVisual(attack, x + 15, width, profile.radius[mode] + size * profile.radiusGrowth);
+      addLaserVisual(attack, x + 15, game.arena?.width ?? width, profile.radius[mode] + size * profile.radiusGrowth);
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot');
     } else if (pattern === 'chain') {
       const range = profile.range + size * profile.rangeGrowth;
@@ -1680,15 +1688,15 @@
       }
     } else if (pattern === 'stigma') {
       const radius = profile.radius[mode] + size * profile.growth;
-      const center = { x: random(radius, width - radius), y: random(radius, height - radius) };
+      const center = { x: random(radius, (game.arena?.width ?? width) - radius), y: random(radius, (game.arena?.height ?? height) - radius) };
       addEffect(attack, 'stigma', profile.life[mode], { ...center, radius, attack, nextPulse: 0 });
     } else if (pattern === 'punish') {
       const target = strongestOnScreen();
       if (!target) return false;
       const count = profile.count[mode] + size * profile.growth[mode];
-      const back = Math.min(width - 4, target.x + target.radius + profile.spawnOffset);
+      const back = Math.min((game.arena?.width ?? width) - 4, target.x + target.radius + profile.spawnOffset);
       for (let i = 0; i < count; i += 1) {
-        const shotY = clamp(target.y + (i - (count - 1) / 2) * profile.spacing[mode], 5, height - 5);
+        const shotY = clamp(target.y + (i - (count - 1) / 2) * profile.spacing[mode], 5, (game.arena?.height ?? height) - 5);
         const angle = Math.atan2(target.y - shotY, target.x - back);
         const spread = count === 1 ? Math.sin(game.time * 13) * .65 : ((i / (count - 1)) * 2 - 1) * .65;
         game.shots.push({ ...attack, x: back, y: shotY, angle, life: profile.life, damage: attack.damage * profile.damageScale[mode],
@@ -1794,6 +1802,10 @@
       if (repeat.time <= 0) emitEnhanced(repeat.weapon, repeat.source);
       else game.repeats.push(repeat);
     }
+    updateVolleys(dt);
+  }
+
+  function updateVolleys(dt) {
     const volleys = game.volleys;
     game.volleys = [];
     for (const volley of volleys) {
@@ -2453,7 +2465,8 @@
   }
 
   function inside(point, margin) {
-    return point.x > -margin && point.x < width + margin && point.y > -margin && point.y < height + margin;
+    const arena = game.arena ?? battleArena;
+    return point.x > -margin && point.x < arena.width + margin && point.y > -margin && point.y < arena.height + margin;
   }
 
   function nearestEnemy(shot) {
@@ -2699,7 +2712,7 @@
 
   function verticalAim(shot) {
     const { speed, seedRadius } = weaponTuning.vertical;
-    let x = clamp(shot.x + shot.life * speed, shot.x, width);
+    let x = clamp(shot.x + shot.life * speed, shot.x, game.arena?.width ?? width);
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0) continue;
       x = Math.min(x, enemyForwardContactX(shot, enemy, seedRadius));
@@ -2724,11 +2737,12 @@
     }
     const profile = weaponTuning.vertical;
     const hit = game.enemies.some((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, profile.seedRadius));
-    if (!hit && shot.life > 0 && shot.x < width) return;
-    const x = Math.min(shot.x, width - 2);
+    const arena = game.arena ?? battleArena;
+    if (!hit && shot.life > 0 && shot.x < arena.width) return;
+    const x = Math.min(shot.x, arena.width - 2);
     const radius = profile.radius[Number(shot.enhanced)] + (shot.level - 1) * profile.growth;
     damageArea(shot, (enemy) => hitsEnemyColumn(enemy, x, radius));
-    addEffect(shot, 'lightColumn', weaponVisuals.vertical.beam[Number(shot.enhanced)], { x, radius, height, enhanced: shot.enhanced });
+    addEffect(shot, 'lightColumn', weaponVisuals.vertical.beam[Number(shot.enhanced)], { x, radius, height: arena.height, enhanced: shot.enhanced });
     shakeWeapon(shot.spec, shot.enhanced, 'beam', Math.PI / 2);
     shot.life = 0;
   }
@@ -2754,6 +2768,7 @@
     enemy.hp -= dealt;
     enemy.flash = feedbackTuning.flash;
     if (impact) addEffect({ color: '#ffffff' }, 'impact', feedbackTuning.impact, { x: impact.x, y: impact.y });
+    if (game.preview) return;
     addHitLabel(enemy, dealt, '#d9f7f2');
     if (enemy.hp === 0) defeat(enemy);
     else if (enemy.type === 'boss') updateBossArmor(enemy);
@@ -3473,7 +3488,8 @@
     const target = demoCtx;
     const capped = current >= item.max;
     const levels = capped ? [current] : [current, current + 1];
-    target.clearRect(0, 0, target.canvas.width, target.canvas.height);
+    prepareCanvas(target, previewSize.width, previewSize.height);
+    target.clearRect(0, 0, previewSize.width, previewSize.height);
     for (const [index, level] of levels.entries()) {
       target.save();
       target.translate(capped ? 84 : 4 + index * 160, 0);
@@ -3553,7 +3569,7 @@
         break;
       case 'resonance': {
         const t = seconds % 2;
-        drawAbilityShot(target, t - .3, 36, true);
+        drawAbilityShot(target, item.id, t - .3, 36, true);
         const change = t >= .3 ? increase / 100 : 0;
         previewBar(target, 12, 53, 126, .28 + change, '#729bd3');
         previewBar(target, 12, 63, 126, .48 + change, '#729bd3');
@@ -3624,29 +3640,43 @@
     }
   }
 
-  function drawAbilityShot(target, age, y, enhanced = false) {
-    if (age < 0 || age >= .32) return;
-    const x = 34 + age * 265;
-    if (enhanced) {
-      for (const offset of weapons[0].special.lines) drawWeaponRound(target, 'rapid', x, y + offset * .4, 0, false, .65);
-    } else {
-      drawWeaponRound(target, 'rapid', x, y, 0, false, .7);
+  function drawRapidExample(target, id, age, { x, y, targetX, radius, scale, enhanced = false }) {
+    if (age < 0 || age > weaponPreviewTiming.normal) return false;
+    const spec = weapons[0];
+    let run = comparisonRuns.get(id);
+    if (!run || age < run.lastAge) {
+      run = createAttackPreview(spec, 1, enhanced, spec.id);
+      const toWorld = (px) => run.player.x + (px - x) / scale;
+      run.enemies = [{ x: toWorld(targetX), y: run.player.y, radius: radius / scale, hp: Infinity, flash: 0 }];
+      comparisonRuns.set(id, run);
     }
+    renderAttackPreview(run, age, () => {
+      target.save();
+      target.translate(x - run.player.x * scale, y - run.player.y * scale);
+      target.scale(scale, scale);
+      drawAttackEffects(target);
+      target.restore();
+    });
+    return run.main.damage > 0;
+  }
+
+  function drawAbilityShot(target, id, age, y, enhanced) {
+    return drawRapidExample(target, id, age, { x: 20, y, targetX: 126, radius: 7, scale: .49, enhanced });
   }
 
   function drawAbilityAttackExample(target, id, level, increase, seconds) {
     const elapsed = seconds % 2.2 - .26;
     drawShip(target, 'rapid', 20, 50, .29);
     demoFrame(target, 119, 43, 15, 14, false);
-    drawAbilityShot(target, elapsed, 50, id === 'refrain');
+    const hit = drawAbilityShot(target, id, elapsed, 50, id === 'refrain');
     if (id === 'subPower') {
       const multiplier = Math.min(1, weaponTuning.subPower + increase / 100);
       const damage = weapons[0].damage * multiplier;
-      if (elapsed >= .32 && elapsed < .9) demoLabel(target, formatValue(damage, ''), 106, 41, 12, '#f7ca79');
+      if (hit && elapsed < .9) demoLabel(target, formatValue(damage, ''), 106, 41, 12, '#f7ca79');
       demoLabel(target, `サブ威力 ${formatValue(multiplier * 100, '%')}`, 12, 92, 13);
     } else {
       const chance = level * abilityTuning.refrainChance;
-      if (level) drawAbilityShot(target, elapsed - abilityTuning.refrainDelay, 50, true);
+      if (level) drawAbilityShot(target, 'refrain-repeat', elapsed - abilityTuning.refrainDelay, 50, true);
       if (level && elapsed >= abilityTuning.refrainDelay && elapsed < 1.4) {
         demoLabel(target, '再発動例', 36, 71, 11, '#c7b4ff');
       }
@@ -3686,7 +3716,8 @@
     const increase = capped ? 0 : item.step;
     const before = item.id === 'hp' ? maxHp() : item.id === 'dodge' ? dodgeCapacity() : level * item.step;
     const shown = before + increase * progress;
-    target.clearRect(0, 0, target.canvas.width, target.canvas.height);
+    prepareCanvas(target, previewSize.width, previewSize.height);
+    target.clearRect(0, 0, previewSize.width, previewSize.height);
     demoLabel(target, capped ? 'MAX' : after ? 'AFTER' : 'BEFORE', 10, 17, 11, after ? '#80edd3' : '#98b0b6');
     if (item.id === 'hp') {
       const unit = Math.min(1.65, 250 / (before + increase));
@@ -3706,9 +3737,8 @@
     } else if (item.id === 'damage') {
       drawShip(target, 'rapid', 45, 58, previewShipScale);
       demoFrame(target, 260, 46, 23, 24, false);
-      const q = capped ? 1 : clamp((t % .7) / .42, 0, 1);
-      if (q < 1) drawWeaponRound(target, 'rapid', 62 + 200 * q, 58, 0, false);
-      else demoLabel(target, String(Math.round(weapons[0].damage * (1 + (after ? before + increase : before) / 100))), 257, 40, 16, '#f7ca79');
+      const hit = !capped && drawRapidExample(target, 'damage', t % .9, { x: 45, y: 58, targetX: 271, radius: 12, scale: .9 });
+      if (capped || hit) demoLabel(target, String(Math.round(weapons[0].damage * (1 + (after ? before + increase : before) / 100))), 257, 40, 16, '#f7ca79');
       demoLabel(target, `${100 + Math.round(shown)}%`, 135, 92, 20, '#f7ca79');
     } else if (item.id === 'dodge') {
       const ring = (color, fraction) => {
@@ -3773,111 +3803,108 @@
     target.restore();
   }
 
+  function prepareCanvas(target, logicalWidth, logicalHeight, responsive = true) {
+    const surface = target.canvas;
+    const rect = responsive ? surface.getBoundingClientRect() : null;
+    const dpr = window.devicePixelRatio || 1;
+    const pixelWidth = rect?.width ? Math.max(1, Math.round(rect.width * dpr)) : logicalWidth;
+    const pixelHeight = rect?.height ? Math.max(1, Math.round(rect.height * dpr)) : logicalHeight;
+    if (surface.width !== pixelWidth) surface.width = pixelWidth;
+    if (surface.height !== pixelHeight) surface.height = pixelHeight;
+    target.setTransform(pixelWidth / logicalWidth, 0, 0, pixelHeight / logicalHeight, 0, 0);
+  }
+
+  function createAttackPreview(item, level, enhanced, shipId) {
+    const x = item.id === 'spread' && enhanced ? 355 : 100;
+    const y = 153;
+    const mode = Number(enhanced);
+    const center = {
+      slash: x + weaponTuning.slash.offset[mode] + weaponTuning.slash.radius[mode],
+      blast: x + weaponTuning.blast.offset[mode],
+      sword: x + weaponTuning.sword.radius,
+      chain: x + 157,
+      stigma: 430,
+      vertical: 370,
+    }[item.attack] ?? 540;
+    const points = [[center, y]];
+    if (item.attack === 'chain') points.push([328, 104], [377, 205], [465, 144], [536, 91], [609, 204], [682, 133]);
+    if (item.attack === 'laser') points.push([690, y]);
+    if (item.attack === 'stigma') points.push([210, 95], [615, 100], [295, 206], [560, 212]);
+    if (item.homing || item.id === 'spread') points.push([476, 108], [450, 203]);
+    const enemies = points.map(([tx, ty]) => ({ x: tx, y: ty, radius: item.attack === 'chain' ? 15 : 23, hp: Infinity, flash: 0 }));
+    return {
+      preview: true, arena: previewArena, item, level, enhanced, shipId, enemies,
+      main: { spec: shipId === item.id ? item : { id: shipId }, damage: 0 },
+      player: { x, y, mirroredFor: 0 },
+      abilities: new Map(), upgrades: { damage: 0 }, ecstasy: 0,
+      time: 0, lastAge: -Infinity, started: false,
+      shots: [], volleys: [], effects: [], feedback: {}, particles: [], hitLabels: [],
+    };
+  }
+
+  function advanceAttackPreview(run, age) {
+    if (age < 0) return;
+    if (!run.started) {
+      run.started = true;
+      const source = { spec: run.item, level: run.level };
+      if (run.enhanced) emitEnhanced(run.main, source);
+      else {
+        const count = volleyCount(run.item, run.level, false);
+        for (let i = 0; i < count; i += 1) {
+          run.volleys.push({ weapon: run.main, source, index: i, time: i * weaponTuning.burstInterval, enhanced: false, multiplier: 1 });
+        }
+      }
+      updateVolleys(0);
+    }
+    while (run.time < age) {
+      const dt = Math.min(.01, age - run.time);
+      run.time += dt;
+      updateVolleys(dt);
+      updateDamageZones(dt);
+      updateShots(dt);
+      updateVisuals(dt);
+    }
+  }
+
   function drawWeaponPreview(target, item, level, loop, shipId = item.id) {
-    const copied = shipId === 'deception';
     const enhanced = loop >= weaponPreviewTiming.normal;
     const age = loop - (enhanced ? weaponPreviewTiming.normal : 0) - weaponPreviewTiming.leadIn;
-    const { width: w, height: h } = target.canvas;
-    const x = item.id === 'spread' && enhanced ? 149 : item.id === 'punish' ? 84 : 38;
-    const y = 63;
-    const turn = item.id === 'sword' && enhanced && age >= weaponTuning.sword.enhancedDelay - weaponTuning.sword.turnTime &&
-      age < weaponTuning.sword.enhancedDelay;
+    const { width: w, height: h } = previewArena;
+    prepareCanvas(target, w, h);
     target.clearRect(0, 0, w, h);
-    demoLabel(target, enhanced ? 'ENHANCED' : 'NORMAL', 10, 16, 11, '#98b0b6');
-    drawShip(target, shipId, x, y, previewShipScale, turn ? -1 : 1);
-    const targetX = { slash: 129, blast: 100, sword: 92, chain: 141, stigma: 189, punish: 224 }[item.attack] ?? 258;
-    target.fillStyle = '#432c38';
-    target.strokeStyle = '#ed827c';
-    target.fillRect(targetX - 11, y - 11, 22, 22);
-    target.strokeRect(targetX - 11, y - 11, 22, 22);
-    if (age < 0) return;
-    if (item.attack) {
-      drawPatternPreview(target, item, { x, y, targetX, age, level, enhanced, copied });
-      return;
+    demoLabel(target, enhanced ? 'ENHANCED' : 'NORMAL', 25, 40, 27, '#98b0b6');
+    let run = previewRuns.get(target.canvas);
+    if (!run || run.item !== item || run.level !== level || run.enhanced !== enhanced || run.shipId !== shipId || age < run.lastAge) {
+      run = createAttackPreview(item, level, enhanced, shipId);
+      previewRuns.set(target.canvas, run);
     }
-    const count = volleyCount(item, level, enhanced);
-    const interval = enhanced ? item.special.delay ?? 0 : weaponTuning.burstInterval;
-    for (let i = 0; i < count; i += 1) {
-      const t = age - i * interval;
-      if (t < 0 || t > 1.1) continue;
-      volleyAngles(item, level, enhanced, i).forEach((a, j) => {
-        const distance = 18 + t * 370;
-        if (item.homing) {
-          const q = t / .64;
-          if (q > 1) return;
-          const offset = Math.sin(Math.PI * q) * Math.sin(a) * 130;
-          const dx = (targetX - x - 22) / .64;
-          const dy = Math.PI / .64 * Math.cos(Math.PI * q) * Math.sin(a) * 130;
-          drawWeaponRound(target, item.id, x + 17 + (targetX - x - 27) * q, y + offset, Math.atan2(dy, dx), copied, .78);
-        } else {
-          const px = x + distance * Math.cos(a);
-          const py = y + distance * Math.sin(a) + (enhanced ? (item.special.lines?.[j] ?? 0) * .64 : 0);
-          drawWeaponRound(target, item.id, px, py, a, copied, .78);
-        }
-      });
-    }
+    renderAttackPreview(run, age, () => {
+      const { x, y, mirroredFor } = run.player;
+      drawShip(target, shipId, x, y, shipScale, mirroredFor > 0 ? -1 : 1);
+      for (const enemy of run.enemies) {
+        const { x, y, radius, flash } = enemy;
+        target.fillStyle = flash > 0 ? '#e8f3f4' : '#432c38';
+        target.strokeStyle = '#ed827c';
+        target.lineWidth = 2;
+        target.beginPath();
+        target.arc(x, y, radius, 0, Math.PI * 2);
+        target.fill();
+        target.stroke();
+      }
+      drawAttackEffects(target);
+    });
   }
 
-  function previewEffect(target, kind, age, duration, data) {
-    if (age >= 0 && age < duration) drawEffect(target, { ...data, kind, life: duration - age, duration });
-  }
-
-  function drawPatternPreview(target, item, view) {
-    const { x, y, targetX, age, level, enhanced, copied } = view;
-    const { attack } = item;
-    const mode = Number(enhanced);
-    const fx = weaponVisuals[attack];
-    const profile = weaponTuning[attack];
-    const geometry = { x, y, copied, enhanced, color: item.color };
-    if (attack === 'slash') {
-      const count = enhanced ? item.special.volleys : 1;
-      for (let i = 0; i < count; i += 1) {
-        previewEffect(target, 'rainCut', age - i * item.special.delay, fx.drawTime + fx.fade,
-          { ...geometry, x: 89 + i * 37, radius: (profile.radius[mode] + (level - 1) * profile.growth) * fx.scale[mode] * .47,
-            drawTime: fx.drawTime, fade: fx.fade });
-      }
-    } else if (attack === 'sword') {
-      for (let i = 0; i < 2; i += 1) {
-        const [from, to] = swordSweep(i, enhanced);
-        const backStrike = i === 1 && enhanced;
-        const drawTime = backStrike ? fx.backDrawTime : fx.drawTime;
-        previewEffect(target, 'swordCut', age - (i ? (enhanced ? profile.enhancedDelay : profile.secondDelay) : 0), drawTime + fx.fade,
-          { ...geometry, radius: ((backStrike ? profile.enhancedSecondRadius : profile.radius) + (level - 1) * profile.growth) * .49,
-            from, to, drawTime, fade: fx.fade, backStrike });
-      }
-    } else if (attack === 'blast') {
-      previewEffect(target, 'weaponBlast', age, fx.wave[mode],
-        { ...geometry, x: targetX, radius: (profile.radius[mode] + (level - 1) * profile.growth) * .48 });
-    } else if (attack === 'vertical') {
-      if (age < fx.aim) drawVerticalReticle(target, targetX, y, 20, target.canvas.height, enhanced, copied);
-      else previewEffect(target, 'lightColumn', age - fx.aim, fx.beam[mode],
-        { ...geometry, x: targetX, radius: (profile.radius[mode] + (level - 1) * profile.growth) * .55, height: target.canvas.height });
-    } else if (attack === 'laser') {
-      const edge = target.canvas.width;
-      previewEffect(target, 'laserLight', age, enhanced ? fx.extension + fx.hold : 1.38,
-        { ...geometry, x: x + 18, edge, length: edge * fx.lengthFraction, radius: (profile.radius[mode] + level - 1) * .45, speed: 385 });
-    } else if (attack === 'stigma') {
-      previewEffect(target, 'stigma', age, profile.life[mode],
-        { ...geometry, x: targetX, radius: (profile.radius[mode] + (level - 1) * profile.growth) * .43 });
-    } else if (attack === 'chain') {
-      drawChainPreview(target, { x, y, targetX, age, level, enhanced, copied });
-    } else if (attack === 'punish') {
-      const count = profile.count[mode] + (level - 1) * profile.growth[mode];
-      const launch = fx.opening + fx.dissolve + fx.reform - fx.overlap;
-      const back = 298;
-      for (let i = 0; i < count; i += 1) {
-        const offset = i - (count - 1) / 2;
-        const sy = y + offset * 9;
-        const angle = Math.atan2(y - sy, targetX - back);
-        if (age < launch) {
-          const spread = count > 1 ? offset * 1.3 / (count - 1) : -.25;
-          drawWarp(target, { x: back, y: sy, angle, copied, warp: { x, y, age, spread } }, .7);
-        } else {
-          const distance = (age - launch) * 295;
-          if (distance < Math.hypot(targetX - back, y - sy)) drawWeaponRound(target, 'punish',
-            back + Math.cos(angle) * distance, sy + Math.sin(angle) * distance, angle, copied, .58);
-        }
-      }
+  function renderAttackPreview(run, age, render) {
+    run.lastAge = age;
+    const battle = game;
+    // Weapon simulation is synchronous. Each preview supplies its own arena and state.
+    game = run;
+    try {
+      advanceAttackPreview(run, age);
+      render();
+    } finally {
+      game = battle;
     }
   }
 
@@ -3885,35 +3912,6 @@
 
   function chainRoundOffset(index, count) {
     return (index - (count - 1) / 2) * (piercingRound.width + weaponTuning.projectileRadius);
-  }
-
-  function drawChainPreview(target, { x, y, targetX, age, level, enhanced, copied }) {
-    const profile = weaponTuning.chain;
-    const count = profile.count[Number(enhanced)];
-    const hops = profile.hops[Number(enhanced)] + (level - 1) * profile.hopGrowth;
-    const targets = [[targetX, y], [171, 40], [186, 85], [219, 66], [245, 36], [269, 88], [298, 56]].slice(0, hops);
-    target.fillStyle = '#432c38';
-    target.strokeStyle = '#ed827c';
-    for (const [tx, ty] of targets.slice(1)) {
-      target.fillRect(tx - 5, ty - 5, 10, 10);
-      target.strokeRect(tx - 5, ty - 5, 10, 10);
-    }
-    for (let i = 0; i < count; i += 1) {
-      let remaining = age * profile.speed * .38;
-      let from = [x, y + chainRoundOffset(i, count) * .65];
-      const path = [targets[i], ...targets.filter((_, index) => index !== i)];
-      for (const to of path) {
-        const dx = to[0] - from[0], dy = to[1] - from[1];
-        const length = Math.hypot(dx, dy);
-        if (remaining < length) {
-          const mix = remaining / length;
-          drawPiercingRound(target, from[0] + dx * mix, from[1] + dy * mix, Math.atan2(dy, dx), .75, copied);
-          break;
-        }
-        remaining -= length;
-        from = to;
-      }
-    }
   }
 
   function drawPiercingRound(target, x, y, angle, scale = 1, copied = false) {
@@ -4551,7 +4549,32 @@
     }
   }
 
+  function drawAttackEffects(target) {
+    target.save();
+    target.lineCap = 'round';
+    for (const effect of game.effects) drawEffect(target, effect);
+    for (const shot of game.shots) {
+      target.globalAlpha = shot.opacity ?? 1;
+      if (shot.kind === 'laser') continue;
+      if (shot.kind === 'chain') {
+        drawPiercingRound(target, shot.x, shot.y, shot.angle, 1, shot.copied);
+        continue;
+      }
+      if (shot.kind === 'vertical') {
+        const aim = verticalAim(shot);
+        target.globalAlpha *= aim.seconds > weaponVisuals.vertical.aim ? .28 : .9;
+        drawVerticalReticle(target, aim.x, shot.y, 0, game.arena?.height ?? height, shot.enhanced, shot.copied);
+        continue;
+      }
+      const spec = shot.spec ?? shot.weapon.spec;
+      if (shot.warp) drawWarp(target, shot);
+      else drawWeaponRound(target, spec.id, shot.x, shot.y, shot.angle, shot.copied);
+    }
+    target.restore();
+  }
+
   function draw() {
+    prepareCanvas(ctx, width, height, game.practice);
     ctx.fillStyle = '#0b131c';
     ctx.fillRect(0, 0, width, height);
     ctx.save();
@@ -4595,26 +4618,7 @@
     if (game.transition?.kind === 'final-defeat') drawDf(game.transition.defeat.boss, game.transition.time);
     for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
 
-    ctx.lineCap = 'round';
-    for (const effect of game.effects) drawEffect(ctx, effect);
-    for (const shot of game.shots) {
-      ctx.globalAlpha = shot.opacity ?? 1;
-      if (shot.kind === 'laser') continue;
-      if (shot.kind === 'chain') {
-        drawPiercingRound(ctx, shot.x, shot.y, shot.angle, 1, shot.copied);
-        continue;
-      }
-      if (shot.kind === 'vertical') {
-        const aim = verticalAim(shot);
-        ctx.globalAlpha *= aim.seconds > weaponVisuals.vertical.aim ? .28 : .9;
-        drawVerticalReticle(ctx, aim.x, shot.y, 0, height, shot.enhanced, shot.copied);
-        continue;
-      }
-      const spec = shot.spec ?? shot.weapon.spec;
-      if (shot.warp) drawWarp(ctx, shot);
-      else drawWeaponRound(ctx, spec.id, shot.x, shot.y, shot.angle, shot.copied);
-    }
-    ctx.globalAlpha = 1;
+    drawAttackEffects(ctx);
     drawBossBeams();
     for (const hazard of game.hazards) {
       ctx.beginPath();
@@ -4883,6 +4887,7 @@
 
   function drawGuideDemo(seconds) {
     const target = get('guide-demo').getContext('2d');
+    prepareCanvas(target, 560, 315);
     target.clearRect(0, 0, 560, 315);
     if (guidePage === 5) drawShopLesson(target, seconds);
     else drawRunLesson(target, seconds);

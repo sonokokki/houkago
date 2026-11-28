@@ -72,6 +72,9 @@
   .shop { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; padding: 18px; align-self: stretch; }
   .field:has(.shop:not([hidden])) { align-content: stretch; }
   .shop header, .shop footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .shop-next { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .shop-next strong { border: 1px solid #a75663; background: #38202a; color: #ffb3bf; padding: 3px 6px; font: 12px ui-monospace, monospace; }
+  #reroll { margin: 0 0 14px; font-size: 12px; }
   .shop h1 { margin: 0; }
   .shop h2 { margin: 6px 0; font-size: 18px; }
   .stock, .upgrades { display: grid; gap: 6px; margin: 8px 0 14px; }
@@ -81,6 +84,10 @@
   .offer small { display: block; color: var(--muted); margin-top: 5px; }
   .offer[aria-pressed="true"] { border-color: var(--mint); background: #1d3738; }
   button:disabled { opacity: .5; cursor: default; }
+  .offer .short-credit, button.short-credit { color: #ff9da8; opacity: 1; }
+  .slot { position: relative; }
+  .slot .purchase-badge { position: absolute; z-index: 1; inset: auto -3px -6px; background: #284d43; color: #ccfff0;
+    border: 1px solid #7bdbc4; padding: 1px 2px; text-align: center; font-size: 8px; white-space: nowrap; pointer-events: none; }
   .preview { border: 1px solid var(--line); padding: 12px; background: #101920; }
   .preview canvas { margin-top: 10px; background: #0b131c; }
   .preview button { margin-top: 12px; }
@@ -179,14 +186,14 @@
           </div>
         </div>
         <section class="shop" id="shop" hidden>
-          <header><h1>SHOP</h1><button type="button" id="reroll"></button></header>
-          <div><div class="label">STOCK</div><div class="stock" id="stock"></div><div class="label">UPGRADES</div><div class="upgrades" id="upgrades"></div></div>
+          <header><h1>SHOP</h1></header>
+          <div><div class="label">STOCK</div><div class="stock" id="stock"></div><button type="button" id="reroll"></button><div class="label">UPGRADES</div><div class="upgrades" id="upgrades"></div></div>
           <div class="preview">
             <div class="label">PREVIEW</div><h2 id="preview-title"></h2><p id="preview-text"></p>
             <canvas id="demo" width="320" height="112" aria-label="攻撃デモ" hidden></canvas>
             <button type="button" class="primary" id="buy" hidden></button>
           </div>
-          <footer><p id="shop-status" role="status"></p><button type="button" class="primary" id="next-phase">NEXT PHASE →</button></footer>
+          <footer><div><div class="shop-next"><span class="label" id="next-phase-label"></span><strong id="next-boss" hidden>BOSS</strong></div><p id="shop-status" role="status"></p></div><button type="button" class="primary" id="next-phase">NEXT PHASE →</button></footer>
         </section>
       </div>
       <aside>
@@ -224,7 +231,7 @@
   <section id="result" class="panel result" hidden>
     <header class="result-head">
       <div><span class="label" id="result-phase"></span><h2 id="result-heading"></h2></div>
-      <div><span class="label">戦闘時間</span> <output id="result-time"></output></div>
+      <div><span class="label">プレイ時間</span> <output id="result-time"></output></div>
     </header>
     <div class="result-main">
       <div class="result-card"><span class="label">WEAPON DAMAGE</span><ol class="damage-list" id="result-damage"></ol></div>
@@ -519,7 +526,7 @@
   function newGame(practice, weapon = weapons[0], lesson = practice ? 1 : 0) {
     const main = weaponInstance(weapon);
     game = {
-      practice, lesson, main, recent: [main], phase: 1, totalTime: 0, barrier: false,
+      practice, lesson, main, recent: [main], phase: 1, playTime: 0, barrier: false,
       sp: 0, skill: 0, skillUses: [0, 0, 0], grazes: 0, spEarned: 0,
       stats: { hitCount: 0, damageTaken: 0, healed: 0, dodges: 0, switches: 0, earned: 0, spent: 0, missed: 0, rerolls: 0 },
       upgrades: { hp: 0, damage: 0, dodge: 0, sub: 0 }, abilities: new Map(), shop: null,
@@ -1473,7 +1480,6 @@
   }
 
   function finish(clear, heading = clear ? 'GAME CLEAR' : 'GAME OVER') {
-    game.totalTime += game.time;
     if (clear) {
       settleCoins();
       game.barrier = false;
@@ -1484,7 +1490,7 @@
     carry = game.credits;
     get('result-phase').textContent = `RESULT / PHASE ${phaseLabel()}`;
     get('result-heading').textContent = heading;
-    get('result-time').textContent = `${Math.floor(game.totalTime + .001)}秒`;
+    get('result-time').textContent = formatClock(game.playTime);
     renderResult();
     show('result', 'retry');
   }
@@ -1528,6 +1534,7 @@
   }
 
   function update(dt) {
+    if (!game.practice) game.playTime += dt;
     if (game.transition) { updateTransition(dt); return; }
     const timed = !game.practice && !isBossPhase();
     const phaseTime = phaseDurations[sector()];
@@ -1643,6 +1650,11 @@
     return String(game.phase).padStart(2, '0');
   }
 
+  function formatClock(seconds) {
+    const whole = Math.floor(seconds + .0001);
+    return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
+  }
+
   const stockTypes = ['weapon', 'weapon', 'ability', 'ability', null, null];
 
   function ownedWeapon(id) {
@@ -1686,16 +1698,19 @@
   }
 
   function openShop() {
-    game.shop = { rollPrice: 4, stock: [], purchased: new Set(), selection: null, demoStarted: 0 };
+    game.shop = { rollPrice: 4, rerolls: 0, stock: [], purchased: new Set(), selection: null, demoStarted: 0 };
     rollStock();
     get('mode').textContent = `PHASE ${phaseLabel()} / CLEAR`;
     get('pause').hidden = true;
     get('shop-status').textContent = '';
+    const nextPhase = game.phase + 1;
+    get('next-phase-label').textContent = `NEXT / PHASE ${String(nextPhase).padStart(2, '0')}`;
+    get('next-boss').hidden = nextPhase % phasesPerSector !== 0;
     show('shop', 'next-phase');
     renderShop();
   }
 
-  function shopChoice(item, tag, disabled, selection) {
+  function shopChoice(item, tag, disabled, selection, shortCredit = false) {
     const button = document.createElement('button');
     const detail = document.createElement('small');
     button.type = 'button';
@@ -1703,6 +1718,7 @@
     button.disabled = disabled;
     button.append(item?.name ?? '—', detail);
     detail.textContent = tag;
+    detail.classList.toggle('short-credit', shortCredit);
     button.setAttribute('aria-pressed', 'false');
     if (item && selection) {
       button.dataset.item = `${selection.type}:${selection.index}`;
@@ -1711,16 +1727,42 @@
     return button;
   }
 
-  function renderShop() {
-    const { stock, rollPrice } = game.shop;
-    get('reroll').textContent = `REROLL ◇ ${rollPrice}`;
-    get('reroll').disabled = game.credits < rollPrice;
-    get('stock').replaceChildren(...stock.map(({ item, sold }, index) =>
-      shopChoice(item, sold ? '購入済み' : item && `◇ ${price(item)}`, sold || !item, { type: 'stock', index })));
-    get('upgrades').replaceChildren(...basics.map((item, index) => {
-      const level = game.upgrades[item.id];
-      return shopChoice(item, level === item.max ? 'MAX' : `Lv.${level}`, false, { type: 'basic', index });
-    }));
+  function renderShop(rerolled = false) {
+    const { stock, rollPrice, rerolls } = game.shop;
+    const reroll = get('reroll');
+    reroll.textContent = `REROLL ◇ ${rollPrice} · ${rerolls}回`;
+    reroll.disabled = game.credits < rollPrice;
+    reroll.classList.toggle('short-credit', reroll.disabled);
+    const stockGrid = get('stock');
+    const existingCards = Array.from(stockGrid.children);
+    const cards = stock.map(({ item, sold }, index) => {
+      if (rerolled && sold) return existingCards[index];
+      const cost = item ? price(item) : 0;
+      return shopChoice(item, sold ? '購入済み' : item && `◇ ${cost}`, sold || !item, { type: 'stock', index }, !sold && game.credits < cost);
+    });
+    if (rerolled) {
+      cards.forEach((card, index) => {
+        if (stock[index].sold) return;
+        existingCards[index].replaceWith(card);
+        card.animate([{ opacity: .25 }, { opacity: card.disabled ? .5 : 1 }], { duration: settings.reduced ? 130 : 300 });
+      });
+    } else {
+      stockGrid.replaceChildren(...cards);
+    }
+    const upgradeGrid = get('upgrades');
+    if (!rerolled || !upgradeGrid.childElementCount) {
+      upgradeGrid.replaceChildren(...basics.map((item, index) => {
+        const level = game.upgrades[item.id];
+        const capped = level === item.max;
+        const cost = price({ ...item, type: 'basic' });
+        return shopChoice(item, capped ? 'MAX' : `Lv.${level} · ◇ ${cost}`, false, { type: 'basic', index }, !capped && game.credits < cost);
+      }));
+    } else {
+      basics.forEach((item, index) => {
+        const capped = game.upgrades[item.id] === item.max;
+        upgradeGrid.children[index].lastElementChild.classList.toggle('short-credit', !capped && game.credits < price({ ...item, type: 'basic' }));
+      });
+    }
     updateInventory();
     updateHud();
     renderPreview();
@@ -1804,6 +1846,7 @@
       const cost = price(item);
       buy.textContent = isSold ? '購入済み' : !showNext ? 'MAX' : `BUY ◇ ${cost}`;
       buy.disabled = !showNext || game.credits < cost || !eligible(item);
+      buy.classList.toggle('short-credit', showNext && game.credits < cost);
     }
   }
 
@@ -1813,6 +1856,7 @@
     const item = selectedItem();
     if (!item || !eligible(item) || game.credits < price(item)) return;
     const previousMax = maxHp();
+    const previousLevel = itemLevel(item);
     spendCredit(price(item));
     if (item.type === 'basic') {
       game.upgrades[item.id] += 1;
@@ -1834,7 +1878,27 @@
     game.player.hp += maxHp() - previousMax;
     get('shop-status').textContent = `${item.name}を購入しました。`;
     renderShop();
+    playPurchaseFeedback(item, previousLevel);
     if (get('buy').disabled) get('next-phase').focus();
+  }
+
+  function playPurchaseFeedback(item, previousLevel) {
+    startAudio();
+    sound('buy');
+    let target;
+    if (item.type === 'weapon') target = slots[game.loadout.indexOf(ownedWeapon(item.id))];
+    else if (item.type === 'ability') target = abilitySlots.find((slot) => slot.dataset.ability === item.id);
+    else if (item.type === 'basic') target = get('upgrades').children[basics.findIndex(({ id }) => id === item.id)];
+    else if (item.id === 'barrier') target = barrierIcon;
+    else target = get('credit');
+    const animation = target.animate([{ boxShadow: 'inset 0 0 18px #80edd399' }, { boxShadow: 'inset 0 0 0 transparent' }], 720);
+    if (item.type !== 'weapon' && item.type !== 'ability') return;
+    target.querySelector('.purchase-badge')?.remove();
+    const badge = document.createElement('span');
+    badge.className = 'purchase-badge';
+    badge.textContent = previousLevel ? 'LEVEL UP!' : 'NEW';
+    target.append(badge);
+    animation.finished.then(() => badge.remove(), () => badge.remove());
   }
 
   function drawDemo(now) {
@@ -2249,7 +2313,7 @@
     ctx.font = '14px monospace';
     ctx.fillStyle = '#92aab1';
     const remaining = Math.max(0, Math.ceil(phaseDurations[sector()] - game.time));
-    const clock = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+    const clock = formatClock(remaining);
     if (game.practice) ctx.fillText(`CREDIT ◇ ${game.credits}`, 17, height - 18);
     else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${clock}`, 17, height - 18);
   }
@@ -2400,11 +2464,12 @@
     if (game.credits < game.shop.rollPrice) return;
     spendCredit(game.shop.rollPrice);
     game.stats.rerolls += 1;
+    game.shop.rerolls += 1;
     game.shop.rollPrice += 3;
     if (game.shop.selection?.type === 'stock' && !game.shop.stock[game.shop.selection.index].sold) game.shop.selection = null;
     rollStock();
     get('shop-status').textContent = '未購入の商品を再抽選しました。';
-    renderShop();
+    renderShop(true);
     if (get('reroll').disabled) get('next-phase').focus();
   };
 
@@ -2476,6 +2541,7 @@
     } else if (!game.paused && !game.transition && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
       if (!event.repeat && (!game.practice || game.lesson === 2)) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
     } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
+      if (event.code === 'Space' && document.activeElement.tagName === 'BUTTON') return;
       event.preventDefault();
       if (event.code === 'Space') {
         if (!event.repeat && !game.transition && (!game.practice || game.lesson >= 3)) dodge();
@@ -2490,7 +2556,8 @@
 
   let last = performance.now();
   function frame(now) {
-    let remaining = Math.min(.15, Math.max(0, (now - last) / 1000));
+    const elapsed = Math.max(0, (now - last) / 1000);
+    let remaining = Math.min(.15, elapsed);
     last = now;
     if (screen === 'play' && !game.paused) {
       while (remaining > 0 && screen === 'play') {
@@ -2499,8 +2566,9 @@
         remaining -= dt;
       }
       if (screen === 'play') draw();
-    } else if (screen === 'shop' && !demo.hidden) {
-      drawDemo(now);
+    } else if (screen === 'shop') {
+      if (!document.hidden) game.playTime += elapsed;
+      if (!demo.hidden) drawDemo(now);
     } else if (screen === 'select') {
       const loop = ((now - starterPreviewStart) / 1000) % 4;
       for (const { weapon, context } of starterChoices) drawWeaponPreview(context, weapon, 1, loop);

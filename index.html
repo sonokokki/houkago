@@ -377,6 +377,7 @@
   ];
   const phasesPerSector = 5;
   const phaseDurations = [45, 60, 75];
+  const finishingDuration = 10;
   const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'game-over': 2.5, 'game-clear': 2.5 };
   const bosses = [
     { kind: 'armor', name: '回転多層装甲', hp: 840, radius: 54, color: '#f18b96', contact: 19, period: [2.15, 1.8, 1.46], shotSpeed: [185, 205, 230] },
@@ -578,7 +579,7 @@
 
   function beginPhase() {
     const { practice, player } = game;
-    Object.assign(game, { paused: false, time: 0, nextWave: 0, wave: 0 });
+    Object.assign(game, { paused: false, time: 0, finishing: null, nextWave: 0, wave: 0 });
     for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue', 'hitLabels']) game[key] = [];
     game.shake = 0;
     game.boost = 0;
@@ -1062,7 +1063,7 @@
         game.practiceShot += game.lesson === 4 ? 1.55 : 2.1;
       }
     }
-    if (!isBossPhase() && game.time >= game.nextWave) addWave();
+    if (!isBossPhase() && game.finishing === null && game.time >= game.nextWave) addWave();
     for (const entry of game.queue) {
       entry.delay -= dt;
       if (entry.delay <= 0) spawn(entry);
@@ -1571,12 +1572,16 @@
     if (game.transition) { updateTransition(dt); return; }
     const timed = !game.practice && !isBossPhase();
     const phaseTime = phaseDurations[sector()];
+    const stepEnd = game.time + dt;
     game.time = timed ? Math.min(phaseTime, game.time + dt) : game.time + dt;
-    if (timed && game.time >= phaseTime) {
-      enterTransition('clear');
-      clearCombatProjectiles();
-      game.enemies = [];
-      return;
+    if (timed && game.time === phaseTime) {
+      if (game.finishing === null) {
+        game.finishing = Math.max(0, stepEnd - phaseTime);
+        game.queue = [];
+      } else {
+        game.finishing += dt;
+      }
+      if (!game.enemies.length) { clearNormalPhase(); return; }
     }
     updateSpecials(dt);
     updatePlayer(dt);
@@ -1595,7 +1600,15 @@
     updateDamageZones(dt);
     if (!game.transition) updateShots(dt);
     updateCoins(dt);
+    if (game.finishing !== null && (!game.enemies.length || game.finishing >= finishingDuration)) clearNormalPhase();
     updateHud();
+  }
+
+  function clearNormalPhase() {
+    game.finishing = null;
+    game.enemies = [];
+    clearCombatProjectiles();
+    enterTransition('clear');
   }
 
   function enterTransition(kind) {
@@ -2364,7 +2377,7 @@
     const remaining = Math.max(0, Math.ceil(phaseDurations[sector()] - game.time));
     const clock = formatClock(remaining);
     if (game.practice) ctx.fillText(`CREDIT ◇ ${game.credits}`, 17, height - 18);
-    else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${clock}`, 17, height - 18);
+    else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${game.finishing !== null ? 'FINISHING' : clock}`, 17, height - 18);
   }
 
   function drawPlayer() {

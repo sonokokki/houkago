@@ -501,7 +501,7 @@
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   // 調整値を変更したら docs/balance_design.md も更新する。
-  const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
+  const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 3, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
   const specialTuning = { maxSp: 100, grazeSp: 5, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
   const shakeTuning = {
     levels: { off: 0, weak: .5, standard: 1, strong: 1.5 },
@@ -547,7 +547,7 @@
     partDrops: [3, 3, 5, 5], bossDrops: [2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 5, 10],
   };
   const weaponTuning = {
-    maxLevel: 3, levelPower: [1, 1.28, 1.28], normalIntervalScale: [1, 1, .8],
+    maxLevel: 3, levelPower: [1, 1.28, 1.28], normalIntervalScale: [2.5, 1.75, 1], enhancedCtScale: [1.5, 1.25, 1],
     enhancedPower: 1.8, subPower: .5, subOpacity: .76, burstInterval: .085,
     projectileSpeed: 540, projectileLife: 1.5, projectileRadius: 4, homingRange: 300, homingTurn: 8,
     fanLevelAngle: .13, homingLevelAngle: .17, radialLevelCount: 2,
@@ -558,7 +558,7 @@
     chain: { speed: 780, life: 2.6, range: 240, rangeGrowth: 25, count: [1, 3], hops: [3, 5], hopGrowth: 1 },
     stigma: { life: [1.5, 2.25], radius: [61, 105], growth: 8, pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [1, 7], growth: [1, 2], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
-    sword: { secondDelay: .19, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29],
+    sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29],
       firstSweep: [2 * Math.PI / 3, -Math.PI / 6], secondSweep: [-2 * Math.PI / 3, Math.PI / 6],
       enhancedSecondSweep: [Math.PI / 3, -2 * Math.PI / 3] },
   };
@@ -838,8 +838,8 @@
     { id: 'dodgeCt', name: '回避CT加速', text: '回避の充填速度', max: 3, price: 10, step: 15 },
     { id: 'magnet', name: '磁石', text: '画面全体の通貨を吸引', max: 1, price: 18 },
     { id: 'credit', name: '通貨増加', text: '通貨の回収倍率', max: 3, price: 9, step: 20 },
-    { id: 'dodgeTime', name: '回避延長', text: '回避の無敵時間', max: 3, price: 9, step: 0.08,
-      detail: [['回避演出', '回転がゆっくりになり、1回転するまで無敵が続く']] },
+    { id: 'dodgeTime', name: '回避延長', text: '回避の無敵時間', max: 3, price: 9, step: 0.15,
+      detail: [['回避演出', 'Lv.1で1回転、Lv.2以上で2回転する間は無敵']] },
     { id: 'immunity', name: '無敵延長', text: '被弾後の無敵時間', max: 3, price: 8, step: 0.1 },
     { id: 'autoSp', name: 'SP自動獲得', text: 'SP獲得間隔', max: 3, price: 10, step: -1,
       detail: [['効果', `戦闘中、一定時間ごとに${abilityTuning.autoSpAmount} SPを得る`]] },
@@ -1331,7 +1331,10 @@
   }
 
   function weaponInstance(spec) {
-    return { spec, level: 1, damage: 0, cooldown: 0, ctLimit: spec.ct ?? 0, fire: 0, burstLeft: 0, normalSource: null };
+    const weapon = { spec, level: 1, damage: 0, cooldown: 0, ctLimit: 0, fire: 0, burstLeft: 0, normalSource: null };
+    weapon.ctLimit = enhancedCt(weapon, spec.id === 'deception' ? null : weapon);
+    weapon.cooldown = weapon.ctLimit;
+    return weapon;
   }
 
   function show(id, focusId) {
@@ -1384,6 +1387,8 @@
     for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue', 'hitLabels']) game[key] = [];
     game.shakes = [];
     game.boost = 0;
+    game.copyBoostPending = false;
+    game.history = { normal: null, enhanced: null };
     resetAbilityBuffs();
     game.feedback = { graze: 0, sp: 0, heal: 0, coin: 0, shock: 0 };
     game.autoSp = 0;
@@ -1405,7 +1410,10 @@
       }
     }
     Object.assign(player, { x: 120, y: height / 2, dodge: 0, dodgeDuration: 0, charge: dodgeCapacity(), immunity: 0, mirroredFor: 0 });
-    for (const weapon of game.loadout.filter(Boolean)) Object.assign(weapon, { cooldown: 0, fire: 0, burstLeft: 0, normalSource: null });
+    for (const weapon of game.loadout.filter(Boolean)) {
+      const ctLimit = enhancedCt(weapon);
+      Object.assign(weapon, { ctLimit, cooldown: practice && game.lesson === 2 ? 0 : ctLimit, fire: 0, burstLeft: 0, normalSource: null });
+    }
     if (game.lesson >= 3) game.nextWave = Infinity;
     game.practiceShot = 1.2;
     if (!practice) enterTransition(isBossPhase() ? 'warning' : 'ready');
@@ -1497,7 +1505,7 @@
   function activateEnhanced(weapons) {
     const activations = weapons.map((weapon) => ({ weapon, source: attackSource(weapon, true) })).filter(({ source }) => source);
     for (const { weapon, source } of activations) {
-      weapon.ctLimit = source.spec.ct * timingScale(weapon);
+      weapon.ctLimit = enhancedCt(weapon, source);
       weapon.cooldown = weapon.ctLimit;
     }
     for (const { weapon, source } of activations) emitEnhanced(weapon, source);
@@ -1510,6 +1518,28 @@
 
   function timingScale(weapon) {
     return weapon.spec.id === 'deception' ? copyRate[weapon.level - 1] : 1;
+  }
+
+  function enhancedCt(weapon, source = attackSource(weapon, true)) {
+    return source ? source.spec.ct * weaponTuning.enhancedCtScale[source.level - 1] * timingScale(weapon) : 0;
+  }
+
+  function rememberAttack(source, enhanced) {
+    if (!enhanced) {
+      game.history.normal = source;
+      return;
+    }
+    game.history.enhanced = source;
+    const copy = game.loadout.find((weapon) => weapon?.spec.id === 'deception');
+    if (!copy) return;
+    const limit = enhancedCt(copy, source);
+    const remaining = copy.ctLimit ? copy.cooldown / copy.ctLimit : 1;
+    copy.ctLimit = limit;
+    copy.cooldown = limit * remaining;
+    if (game.copyBoostPending && game.boost > 0) {
+      game.copyBoostPending = false;
+      activateEnhanced([copy]);
+    }
   }
 
   function startShake(event, angle = 0) {
@@ -1593,7 +1623,7 @@
     }
     if (index === 0) {
       if (!game.transition) weaponSound(weapon, source, enhanced, secondary);
-      if (weapon.spec.id !== 'deception') game.history[enhanced ? 'enhanced' : 'normal'] = source;
+      if (weapon.spec.id !== 'deception') rememberAttack(source, enhanced);
     }
   }
 
@@ -1737,7 +1767,7 @@
       weapon.burstLeft -= 1;
       const betweenShots = weapon.burstLeft > 0;
       const interval = betweenShots ? weaponTuning.burstInterval : spec.interval;
-      const levelScale = betweenShots || weapon.spec.id === 'deception' ? 1 : weaponTuning.normalIntervalScale[level - 1];
+      const levelScale = betweenShots ? 1 : weaponTuning.normalIntervalScale[level - 1];
       weapon.fire += interval * levelScale * timingScale(weapon);
     }
     if (normal > 0 && game.main.cooldown === 0 && (!game.practice || game.lesson === 2)) {
@@ -1795,6 +1825,7 @@
       game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
     } else {
       game.boost = specialTuning.boostTime;
+      game.copyBoostPending = !game.history.enhanced;
       startShake('boost', Math.PI);
       activateEnhanced(game.loadout.filter(Boolean));
     }
@@ -1940,8 +1971,13 @@
     game.stats.dodges += 1;
     p.charge -= 1;
     p.dodgeDuration = tuning.dodgeTime + abilityEffect('dodgeTime');
+    p.dodgeRolls = dodgeRollCount(game.abilities.get('dodgeTime'));
     p.dodge = p.dodgeDuration;
     burst(p.x, p.y, '#80edd3', 12);
+  }
+
+  function dodgeRollCount(level) {
+    return level >= 2 ? 2 : 1;
   }
 
   function movePlayer(dt) {
@@ -2817,8 +2853,7 @@
       level.textContent = weapon ? `Lv.${weapon.level}` : '';
       meter.hidden = !weapon;
       if (!meter.hidden) {
-        const hasHistory = weapon.spec.id !== 'deception' || game.history.enhanced !== null;
-        const fill = hasHistory ? 1 - (weapon.ctLimit ? weapon.cooldown / weapon.ctLimit : 0) : 0;
+        const fill = weapon.ctLimit ? 1 - weapon.cooldown / weapon.ctLimit : 0;
         meter.style.transform = `scaleX(${fill})`;
         meter.classList.toggle('ready', fill === 1);
       }
@@ -3491,7 +3526,7 @@
       case 'dash':
       case 'dodgeTime':
       case 'zanshin':
-        drawAbilityDodgeExample(target, item.id, increase, seconds);
+        drawAbilityDodgeExample(target, item.id, level, increase, seconds);
         break;
       case 'immunity':
       case 'ecstasy':
@@ -3518,7 +3553,7 @@
     }
   }
 
-  function drawAbilityDodgeExample(target, id, increase, seconds) {
+  function drawAbilityDodgeExample(target, id, level, increase, seconds) {
     const moving = id === 'dash';
     const duration = tuning.dodgeTime + (id === 'dodgeTime' ? increase : 0);
     const elapsed = seconds % (tuning.dodgeTime + abilityTuning.buffTime + .9) - .3;
@@ -3526,7 +3561,8 @@
     const rolling = elapsed >= 0 && elapsed < duration;
     const distance = tuning.speed * duration * (1 + (moving ? increase : 0) / 100);
     const x = moving ? 22 + distance * progress * .48 : 76;
-    const projection = Math.cos(progress * Math.PI * 2);
+    const rolls = dodgeRollCount(id === 'dodgeTime' ? level : 0);
+    const projection = Math.cos(progress * Math.PI * 2 * rolls);
     drawShip(target, 'rapid', x, 50, .3, 1, projection);
     if (rolling) {
       target.beginPath();
@@ -4688,9 +4724,9 @@
   }
 
   function drawPlayer() {
-    const { x, y, immunity, dodge, dodgeDuration, mirroredFor } = game.player;
+    const { x, y, immunity, dodge, dodgeDuration, dodgeRolls, mirroredFor } = game.player;
     const direction = mirroredFor > 0 ? -1 : 1;
-    const angle = dodge > 0 ? (1 - dodge / dodgeDuration) * Math.PI * 2 : 0;
+    const angle = dodge > 0 ? (1 - dodge / dodgeDuration) * Math.PI * 2 * dodgeRolls : 0;
     const projection = Math.cos(angle);
     const vertical = Math.max(.03, Math.abs(projection)) * (projection < 0 ? -1 : 1);
     const sinceHit = (game.player.hitImmunityDuration ?? 0) - immunity;

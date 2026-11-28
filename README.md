@@ -10,4 +10,9 @@
 - 回避中に敵弾をすり抜けるとSPを獲得します。**Shift** で特殊スキルを選び、**Enter** で発動します。
 - ショップでは商品を選んで **BUY**、品ぞろえを変えるには **REROLL** を押します。右側の武器枠はドラッグで並べ替えられます。
 
-試遊用の性能値・価格・調整時の確認項目は [バランス調整管理](docs/balance_design.md) を参照してください。
+## 設計資料
+
+- [ゲーム仕様書](docs/game_design.md)
+- [個別コンテンツ設計](docs/content_design.md)
+- [ビジュアル設計](docs/visual_design.html)
+- [バランス調整管理](docs/balance_design.md)

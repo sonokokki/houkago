@@ -2,7 +2,7 @@
 
 ## 0. 本書の扱い
 - 共通仕様は本書、個別コンテンツは [content_design.md](content_design.md)、画面見本は [visual_design.html](visual_design.html) を参照。矛盾時は本書の確定仕様を優先。
-- 調整対象の数値と単位は [balance_design.md](../../../docs/balance_design.md) で管理する。
+- 調整対象の数値と単位は [balance_design.md](balance_design.md) で管理する。
 - 現段階は設計フェーズ。実装はまだ開始しない。
 - 確定事項、暫定方針、未確定事項を区別する。
 - 未確定の数値や機能を独断で確定しない。

@@ -1,7 +1,7 @@
 # 個別コンテンツ設計
 更新日：2026-11-28
 
-共通ルールは [game_design.md](game_design.md)、見た目は [visual_design.html](visual_design.html)。試遊用の価格・数値・最大Lvは [balance_design.md](../../../docs/balance_design.md) で管理する。武器の基本攻撃は確定。その他は採用方針と候補を区別する。
+共通ルールは [game_design.md](game_design.md)、見た目は [visual_design.html](visual_design.html)。試遊用の価格・数値・最大Lvは [balance_design.md](balance_design.md) で管理する。武器の基本攻撃は確定。その他は採用方針と候補を区別する。
 
 ## 武器（β版12種類・基本攻撃確定）
 | 名称 | 通常攻撃 | 強化攻撃 |

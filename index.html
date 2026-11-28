@@ -469,7 +469,7 @@
     { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
     { id: 'deception', price: 17, name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff' },
   ];
-  const starterWeapons = weapons.filter(({ id }) => ['rapid', 'spread', 'homing', 'vertical', 'laser'].includes(id));
+  const starterWeapons = ['rapid', 'spread', 'homing'].map((id) => weapons.find((weapon) => weapon.id === id));
   // 仕様書の武器アイコンと同じ48×48の座標を使う。
   const weaponIcons = {
     rapid: `
@@ -3541,9 +3541,7 @@
   }
 
   function chooseWeapon() {
-    const available = starterWeapons.slice();
-    starterChoices = Array.from({ length: 3 }, (_, index) => {
-      const [weapon] = available.splice(Math.floor(Math.random() * available.length), 1);
+    starterChoices = starterWeapons.map((weapon, index) => {
       const button = document.createElement('button');
       const name = document.createElement('strong');
       const preview = document.createElement('canvas');

@@ -90,9 +90,13 @@
   .slot { position: relative; }
   .slot .purchase-badge { position: absolute; z-index: 1; inset: auto -3px -6px; background: #284d43; color: #ccfff0;
     border: 1px solid #7bdbc4; padding: 1px 2px; text-align: center; font-size: 8px; white-space: nowrap; pointer-events: none; }
-  .preview { min-width: 0; border: 1px solid var(--line); padding: 14px; background: #101920; }
-  .preview canvas { margin-top: 10px; background: #0b131c; }
-  .preview button { margin-top: 12px; }
+  .preview { display: grid; grid-template-rows: 58px auto 138px 42px; gap: 8px; min-width: 0; border: 1px solid var(--line); padding: 14px; background: #101920; }
+  .preview-heading { overflow-wrap: anywhere; }
+  .preview-media { aspect-ratio: 20 / 7; background: #0b131c; }
+  .preview canvas { aspect-ratio: 20 / 7; }
+  .preview-description { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-inline-end: 4px; }
+  .preview-action button { height: 100%; }
+  #shop-status { min-block-size: 2lh; max-inline-size: 36ic; }
   .detail-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
   .detail-rows > div { display: grid; grid-template-columns: minmax(5.5em, 43%) minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 7px 0; }
   .detail-rows > div + div { border-top: 1px solid var(--line); }
@@ -118,6 +122,13 @@
   .guide-cover h1 { font-size: clamp(26px, 5vw, 52px); margin: 0; }
   .guide-cover canvas { width: 120px; }
   .guide-copy { min-height: 250px; display: grid; align-content: center; gap: 12px; }
+  .guide-demo-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: center; gap: 20px; padding-block-end: 18px; }
+  .guide-demo-layout canvas { border: 1px solid var(--line); background: #0b131c; }
+  #play[data-lesson="3"] #dodge { position: relative; outline: 2px solid var(--mint); outline-offset: 4px; }
+  #play[data-lesson="3"] #dodge::before { content: ''; position: absolute; inset: 50% auto auto calc(100% + 5px); width: 18px; height: 1px; background: var(--mint); }
+  #ring-callout { margin-inline-start: 12px; color: var(--mint); white-space: nowrap; }
+  .ring-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+  .ring-examples li { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); padding: 6px 8px; color: var(--ink); font-size: 12px; }
   .guide-copy h2 { margin-bottom: 0; }
   .guide-dots { font: 12px ui-monospace, monospace; color: var(--muted); letter-spacing: .12em; text-align: center; }
   .guide-dots span[aria-current] { color: var(--mint); }
@@ -152,7 +163,8 @@
   @media (max-width: 690px) {
     body { padding: 10px; }
     .top { padding-inline: 8px; gap: 6px; flex-wrap: wrap; }
-    .layout, .guide-layout, .choices, .shop, .result-main, .result-stats { grid-template-columns: 1fr; }
+    .layout, .guide-layout, .guide-demo-layout, .choices, .shop, .result-main, .result-stats { grid-template-columns: 1fr; }
+    .guide-copy { min-height: auto; }
     .result { aspect-ratio: auto; }
     nav { flex-wrap: wrap; gap: 8px; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
@@ -165,7 +177,7 @@
   <section id="play">
     <header class="top">
       <span class="label" id="mode"></span>
-      <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span></div>
+      <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span><span id="ring-callout" hidden>回避ゲージ</span></div>
       <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
       <button id="pause" type="button" hidden>PAUSE</button>
     </header>
@@ -204,11 +216,13 @@
           <header><h1>SHOP</h1></header>
           <div><div class="label">STOCK</div><div class="stock" id="stock"></div><button type="button" id="reroll"></button><div class="label">UPGRADES</div><div class="upgrades" id="upgrades"></div></div>
           <div class="preview">
-            <div class="label">PREVIEW</div><h2 id="preview-title"></h2>
-            <p id="preview-hint" hidden>商品や所持品を選ぶと、効果や強化内容を確認できます。</p>
-            <dl class="detail-rows" id="preview-text" hidden></dl>
-            <canvas id="demo" width="320" height="112" aria-label="攻撃デモ" hidden></canvas>
-            <button type="button" class="primary" id="buy" hidden></button>
+            <div class="preview-heading"><div class="label">PREVIEW</div><h2 id="preview-title"></h2></div>
+            <div class="preview-media"><canvas id="demo" width="320" height="112" aria-label="攻撃デモ" hidden></canvas></div>
+            <div class="preview-description" id="preview-description" tabindex="0" aria-label="商品説明">
+              <p id="preview-hint" hidden>商品や所持品を選ぶと、効果や強化内容を確認できます。</p>
+              <dl class="detail-rows" id="preview-text" hidden></dl>
+            </div>
+            <div class="preview-action"><button type="button" class="primary" id="buy" hidden></button></div>
           </div>
           <footer><div><div class="shop-next"><span class="label" id="next-phase-label"></span><strong id="next-boss" hidden>BOSS</strong></div><p id="shop-status" role="status"></p></div><button type="button" class="primary" id="next-phase">NEXT PHASE →</button></footer>
         </section>
@@ -219,6 +233,11 @@
           <h1 id="practice-title"></h1>
           <div class="copy-block" id="practice-text"></div>
           <dl class="controls-list"><dt><kbd class="key" id="practice-keys"></kbd></dt><dd id="practice-action"></dd></dl>
+          <ul class="ring-examples" id="ring-examples" hidden>
+            <li><span class="ring" aria-hidden="true"></span>回避可能</li>
+            <li><span class="ring" style="--charge: 0%" aria-hidden="true"></span>回避直後</li>
+            <li><span class="ring" style="--charge: 55%" aria-hidden="true"></span>充填中</li>
+          </ul>
         </div>
         <div id="battle-credit"><span class="label">CREDIT</span><output class="credits" id="credit">0</output></div>
         <div id="weapon-hud"><span class="label">WEAPONS</span><div class="slots" id="slots"></div><p id="weapon-name"></p></div>
@@ -236,7 +255,10 @@
       <span class="label">HOW TO PLAY</span><h1>操作ガイド</h1>
       <div class="copy-block"><p>武器を切り替え、敵弾を回避しながら戦います。</p><p>通貨を集めて、ショップで自機を強化しましょう。</p></div>
     </div>
-    <div class="guide-copy" id="guide-copy" hidden><span class="label">HOW TO PLAY</span><h2 id="guide-title"></h2><div class="copy-block" id="guide-text"></div></div>
+    <div class="guide-demo-layout" id="guide-demo-layout" hidden>
+      <canvas id="guide-demo" width="560" height="315" role="img"></canvas>
+      <div class="guide-copy" id="guide-copy"><span class="label">HOW TO PLAY</span><h2 id="guide-title"></h2><div class="copy-block" id="guide-text"></div></div>
+    </div>
     <nav><button type="button" id="back">← BACK</button><div class="guide-dots" id="guide-dots"></div><button type="button" id="guide-exit" hidden>RETURN TO PAUSE</button><button type="button" id="start">NEXT →</button></nav>
   </section>
   <section id="select" class="panel" hidden>
@@ -448,6 +470,7 @@
   let game;
   let carry = 0;
   let guidePage = 0;
+  let guideDemoStart = 0;
   let pausedRun = null;
   let starterChoices = [];
   let selectedStarter = 0;
@@ -619,6 +642,8 @@
     get('weapon-hud').hidden = practice && lesson !== 2;
     get('health').hidden = practice && lesson < 3;
     get('special-hud').hidden = practice && lesson !== 4;
+    get('play').dataset.lesson = practice ? lesson : '';
+    get('ring-callout').hidden = get('ring-examples').hidden = !(practice && lesson === 3);
     get('play-layout').classList.toggle('guide-layout', practice);
     get('paused').hidden = !game.paused;
     show('play', game.paused ? 'resume' : 'field');
@@ -1821,6 +1846,7 @@
   function selectOffer(selection) {
     game.shop.selection = selection;
     game.shop.demoStarted = performance.now();
+    get('preview-description').scrollTop = 0;
     renderPreview();
   }
 
@@ -2542,16 +2568,98 @@
       return;
     }
     get('guide-cover').hidden = guidePage !== 0;
-    get('guide-copy').hidden = guidePage === 0;
+    get('guide-demo-layout').hidden = guidePage === 0;
     get('back').disabled = guidePage === 0;
     if (guidePage) {
       const { title, paragraphs } = guide[guidePage];
       get('guide-title').textContent = title;
       renderParagraphs(get('guide-text'), paragraphs);
+      get('guide-demo').setAttribute('aria-label', guidePage === 5 ?
+        '通貨を自機に引き寄せ、ショップで武器を買ってレベルを上げる様子' :
+        '通常戦からショップ、ボス戦へ進み、残金を次の周回に持ち越す流れ');
+      guideDemoStart = performance.now();
+      drawGuideDemo(0);
     }
     get('start').textContent = guidePage === finalGuidePage ? pausedRun ? 'RETURN TO PAUSE' : 'START →' : 'NEXT →';
     guidePosition('guide-dots');
     show('briefing', 'start');
+  }
+
+  function drawGuideDemo(seconds) {
+    const target = get('guide-demo').getContext('2d');
+    target.clearRect(0, 0, 560, 315);
+    if (guidePage === 5) drawShopLesson(target, seconds);
+    else drawRunLesson(target, seconds);
+  }
+
+  function demoFrame(target, x, y, w, h, active) {
+    target.fillStyle = active ? '#1b353a' : '#101d27';
+    target.fillRect(x, y, w, h);
+    target.strokeStyle = active ? '#80edd3' : '#334b5c';
+    target.strokeRect(x, y, w, h);
+  }
+
+  function demoLabel(target, text, x, y, size, color = '#deebe9') {
+    target.fillStyle = color;
+    target.font = `${size}px system-ui, sans-serif`;
+    target.fillText(text, x, y);
+  }
+
+  function drawShopLesson(target, seconds) {
+    const t = seconds % 7.2;
+    const step = Math.floor(t / 2.4);
+    const labels = ['通貨回収', '武器を購入', 'レベルアップ'];
+    labels.forEach((label, index) => {
+      demoFrame(target, 16 + index * 178, 18, 170, 42, index === step);
+      demoLabel(target, label, 29 + index * 178, 45, 18, index === step ? '#80edd3' : '#a6bcc6');
+    });
+    if (step === 0) {
+      target.fillStyle = '#80edd3';
+      target.beginPath();
+      target.moveTo(155, 167);
+      target.lineTo(104, 145);
+      target.lineTo(117, 167);
+      target.lineTo(104, 189);
+      target.closePath();
+      target.fill();
+      for (let i = 0; i < 5; i += 1) {
+        const progress = clamp((t - i * .16) / 1.15, 0, 1);
+        const x = 350 + i * 24 - (228 + i * 24) * progress;
+        const y = 167 + ((i - 2) * 19) * (1 - progress);
+        if (progress < 1) demoLabel(target, '◆', x, y + 5, 20, '#f7ca79');
+      }
+      demoLabel(target, `◇ ${Math.round(clamp((t - .78) / 1.1, 0, 1) * 30)}`, 30, 267, 24, '#f7ca79');
+      return;
+    }
+    const bought = t % 2.4 >= .95;
+    const current = step - 1 + Number(bought);
+    const basePrice = offers.find(({ id }) => id === 'rapid').price;
+    const demoPrice = basePrice + (step - 1) * Math.ceil(basePrice / 3);
+    demoFrame(target, 30, 94, 223, 123, !bought);
+    demoLabel(target, '速射砲', 48, 130, 23);
+    demoLabel(target, bought ? '購入済み' : `◇ ${demoPrice}`, 48, 184, 21, '#f7ca79');
+    demoFrame(target, 280, 94, 250, 123, bought);
+    demoLabel(target, 'WEAPONS', 298, 126, 18, '#a6bcc6');
+    demoLabel(target, current ? `速射砲 Lv.${current}` : '空き枠', 298, 172, 23, '#80edd3');
+    demoLabel(target, bought ? step === 1 ? 'NEW' : 'LEVEL UP!' : 'BUY', 31, 266, 24, '#80edd3');
+  }
+
+  function drawRunLesson(target, seconds) {
+    const t = seconds % 8.8;
+    const active = Math.floor(t / 2.2);
+    const steps = [
+      ['通常戦', '敵の出現が止まったら残敵処理'],
+      ['ショップ', '武器・アビリティを強化'],
+      ['ボス戦', '通常戦4回ごとに出現'],
+      ['次の周回', '残金を持ち越す'],
+    ];
+    steps.forEach(([title, effect], index) => {
+      const y = 22 + index * 68;
+      demoFrame(target, 26, y, 508, 53, index === active);
+      demoLabel(target, title, 46, y + 34, 23, index === active ? '#80edd3' : '#c3d0da');
+      demoLabel(target, effect, 204, y + 34, 18, '#c3d0da');
+      if (index < steps.length - 1) demoLabel(target, '↓', 268, y + 67, 16, '#80edd3');
+    });
   }
 
   get('next').onclick = () => openGuide(guidePage + 1);
@@ -2700,6 +2808,8 @@
     } else if (screen === 'select') {
       const loop = ((now - starterPreviewStart) / 1000) % 4;
       for (const { weapon, context } of starterChoices) drawWeaponPreview(context, weapon, 1, loop);
+    } else if (screen === 'briefing' && guidePage >= 5) {
+      drawGuideDemo((now - guideDemoStart) / 1000);
     }
     updateMusic();
     requestAnimationFrame(frame);

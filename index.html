@@ -24,6 +24,8 @@
   .ring::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #101920; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 226px; }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
+  .boss-hp { position: absolute; height: 4px; inset: 0 0 auto; background: #41252e; }
+  .boss-hp span { display: block; height: 100%; background: #f78996; transform-origin: left; }
   canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
   aside { border-left: 1px solid var(--line); padding: 18px; background: #121d25; }
   h1, h2, p { margin: 0; }
@@ -91,6 +93,7 @@
     <div class="layout">
       <div class="field">
         <canvas id="field" width="880" height="495" aria-label="シューティングのプレイ領域"></canvas>
+        <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
         <div class="sheet" id="paused" hidden><h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button></div>
         <section class="shop" id="shop" hidden>
           <header><h1>SHOP</h1><button type="button" id="reroll"></button></header>
@@ -175,7 +178,8 @@
     [['gun', .33, 0], ['gun', .7, .8], ['straight', .48, 1.5], ['straight', .52, 1.8]],
   ];
   const phaseTime = 45;
-  const lastPhase = 4;
+  const bossPhase = 5;
+  const bossSpec = { hp: 840, radius: 54, color: '#f18b96', contact: 19, period: [2.15, 1.8, 1.46], shotSpeed: [185, 205, 230] };
   const levelPower = (level) => 1 + (level - 1) * .28;
   const basics = [
     { id: 'hp', name: 'HP', max: 4, price: 9, step: 20, text: '最大HP' },
@@ -235,6 +239,7 @@
     const shopping = id === 'shop';
     get('shop').hidden = !shopping;
     canvas.hidden = shopping;
+    get('boss-hp').hidden = id !== 'play' || !isBossPhase();
     keys.clear();
     get(focusId).focus();
   }
@@ -258,9 +263,15 @@
     const { practice, player } = game;
     Object.assign(game, { paused: false, time: 0, nextWave: 0, wave: 0 });
     for (const key of ['volleys', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue']) game[key] = [];
+    game.boss = null;
+    game.victoryTime = 0;
+    if (isBossPhase()) {
+      game.boss = { ...bossSpec, type: 'boss', age: 0, x: width + 74, y: height / 2, tier: 0, fire: 1.8, salvo: 0 };
+      game.enemies.push(game.boss);
+    }
     Object.assign(player, { x: 120, y: height / 2, dodge: 0, charge: dodgeCapacity(), immunity: 0 });
     for (const weapon of game.loadout.filter(Boolean)) Object.assign(weapon, { cooldown: 0, fire: 0, burstLeft: 0 });
-    get('mode').textContent = practice ? 'HOW TO PLAY / FREE PRACTICE' : 'BATTLE';
+    get('mode').textContent = practice ? 'HOW TO PLAY / FREE PRACTICE' : isBossPhase() ? 'BOSS / 回転多層装甲' : 'BATTLE';
     get('practice-info').hidden = get('practice-nav').hidden = !practice;
     get('battle-credit').hidden = get('pause').hidden = practice;
     get('extras').hidden = practice;
@@ -269,6 +280,10 @@
     updateInventory();
     updateHud();
     draw();
+  }
+
+  function isBossPhase() {
+    return !game.practice && game.phase === bossPhase;
   }
 
   function abilityEffect(id) {
@@ -401,7 +416,7 @@
   }
 
   function updateEnemies(dt) {
-    if (game.time >= game.nextWave) addWave();
+    if (!isBossPhase() && game.time >= game.nextWave) addWave();
     for (const entry of game.queue) {
       entry.delay -= dt;
       if (entry.delay <= 0) spawn(entry.type, entry.lane);
@@ -410,14 +425,16 @@
 
     for (const enemy of game.enemies) {
       enemy.age += dt;
-      if (enemy.type === 'wave') enemy.y = enemy.baseY + Math.sin(enemy.age * 4 + enemy.drift) * 44;
-      if (enemy.type !== 'gun' || enemy.x > width * .76 || enemy.age > 8.4) {
+      if (enemy.type === 'boss') {
+        updateBoss(enemy, dt);
+      } else if (enemy.type !== 'gun' || enemy.x > width * .76 || enemy.age > 8.4) {
+        if (enemy.type === 'wave') enemy.y = enemy.baseY + Math.sin(enemy.age * 4 + enemy.drift) * 44;
         enemy.x -= enemy.speed * dt;
       } else {
         enemy.fire -= dt;
         if (enemy.fire <= 0) {
           const angle = Math.atan2(game.player.y - enemy.y, game.player.x - enemy.x);
-          game.hazards.push({ x: enemy.x, y: enemy.y, vx: Math.cos(angle) * 215, vy: Math.sin(angle) * 215 });
+          enemyShot(enemy, angle, 215, 12);
           enemy.fire += 1.45;
         }
       }
@@ -428,9 +445,41 @@
     for (const hazard of game.hazards) {
       hazard.x += hazard.vx * dt;
       hazard.y += hazard.vy * dt;
-      if (distance(game.player, hazard) < 15 && damagePlayer(12)) hazard.spent = true;
+      if (distance(game.player, hazard) < 15 && damagePlayer(hazard.damage)) hazard.spent = true;
     }
     game.hazards = game.hazards.filter((hazard) => !hazard.spent && inside(hazard, 12));
+  }
+
+  function enemyShot(enemy, angle, speed, damage) {
+    game.hazards.push({ x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage });
+  }
+
+  function updateBoss(boss, dt) {
+    const { tier } = boss;
+    boss.x = Math.max(width * .81, boss.x - dt * 180);
+    boss.y = height / 2 + Math.sin(boss.age * 1.25) * (70 + tier * 16);
+    boss.fire -= dt;
+    if (boss.fire > 0) return;
+    const aim = Math.atan2(game.player.y - boss.y, game.player.x - boss.x);
+    const speed = boss.shotSpeed[tier];
+    if (tier > 0 && boss.salvo % 2 === 1) {
+      const count = tier === 1 ? 14 : 20;
+      for (let i = 0; i < count; i += 1) enemyShot(boss, (i + boss.salvo * .17) * Math.PI * 2 / count, speed * .86, 12);
+    } else {
+      for (let i = -2 - tier; i <= 2 + tier; i += 1) enemyShot(boss, aim + i * .14, speed, 14);
+    }
+    boss.salvo += 1;
+    boss.fire += boss.period[tier];
+  }
+
+  function updateBossArmor(boss) {
+    const ratio = boss.hp / bossSpec.hp;
+    const tier = ratio > .66 ? 0 : ratio > .33 ? 1 : 2;
+    while (boss.tier < tier) {
+      boss.tier += 1;
+      burst(boss.x, boss.y, boss.color, 48);
+      dropCoins(boss, [3, 3, 5, 5], 42);
+    }
   }
 
   function inside(point, margin) {
@@ -451,9 +500,24 @@
 
   function defeat(enemy) {
     game.kills += 1;
+    if (enemy.type === 'boss') {
+      burst(enemy.x, enemy.y, enemy.color, 100);
+      dropCoins(enemy, [2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 5, 10], 72);
+      game.victoryTime = 1.25;
+      game.hazards = [];
+      game.shots = [];
+      game.volleys = [];
+      return;
+    }
     burst(enemy.x, enemy.y, enemy.color, 20);
-    for (const value of [1, enemy.type === 'gun' ? 5 : 2]) {
-      game.coins.push({ x: clamp(enemy.x, 8, width - 8), y: clamp(enemy.y + random(-16, 16), 8, height - 8), value });
+    dropCoins(enemy, [1, enemy.type === 'gun' ? 5 : 2], 16);
+  }
+
+  function dropCoins(enemy, values, spread) {
+    const bossDrop = enemy.type === 'boss';
+    for (const value of values) {
+      const x = clamp(enemy.x + (bossDrop ? random(-spread, spread) : 0), 8, width - 8);
+      game.coins.push({ x, y: clamp(enemy.y + random(-spread, spread), 8, height - 8), value });
     }
   }
 
@@ -477,7 +541,10 @@
       hit.hp -= shot.damage;
       shot.life = 0;
       if (hit.hp <= 0) defeat(hit);
-      else burst(shot.x, shot.y, spec.color, 4);
+      else {
+        if (hit.type === 'boss') updateBossArmor(hit);
+        burst(shot.x, shot.y, spec.color, 4);
+      }
     }
     game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, 22));
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
@@ -491,8 +558,8 @@
         awardCredit(coin.value);
         coin.collected = true;
         burst(coin.x, coin.y, '#f7ca79', 5);
-      } else if (gap < tuning.magnet || game.abilities.has('magnet')) {
-        const step = Math.min(gap, 320 * dt) / gap;
+      } else if (gap < tuning.magnet || game.abilities.has('magnet') || game.victoryTime > 0) {
+        const step = Math.min(gap, (game.victoryTime > 0 ? 715 : 320) * dt) / gap;
         coin.x += (p.x - coin.x) * step;
         coin.y += (p.y - coin.y) * step;
       } else {
@@ -545,6 +612,12 @@
     });
     get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
     get('buff').hidden = !game.barrier;
+    if (game.boss) {
+      const bossHp = Math.max(0, game.boss.hp);
+      get('boss-hp').firstElementChild.style.transform = `scaleX(${bossHp / bossSpec.hp})`;
+      get('boss-hp').setAttribute('aria-valuemax', bossSpec.hp);
+      get('boss-hp').setAttribute('aria-valuenow', Math.round(bossHp));
+    }
   }
 
   function updateInventory() {
@@ -575,11 +648,11 @@
     if (clear) {
       for (const coin of game.coins) awardCredit(coin.value);
       game.barrier = false;
-      if (game.phase < lastPhase) return openShop();
+      if (!isBossPhase()) return openShop();
     }
     carry = game.credits;
     get('result-phase').textContent = `RESULT / PHASE ${phaseLabel()}`;
-    get('result-heading').textContent = clear ? 'PHASE CLEAR' : 'GAME OVER';
+    get('result-heading').textContent = clear ? 'BOSS CLEAR' : 'GAME OVER';
     get('result-time').textContent = `${Math.floor(game.totalTime + .001)}秒`;
     get('result-kills').textContent = game.kills;
     get('result-damage').textContent = game.loadout.filter(Boolean).sort((a, b) => b.damage - a.damage)
@@ -589,8 +662,16 @@
   }
 
   function update(dt) {
-    game.time = game.practice ? game.time + dt : Math.min(phaseTime, game.time + dt);
-    if (!game.practice && game.time >= phaseTime) return finish(true);
+    const timed = !game.practice && !isBossPhase();
+    if (game.victoryTime > 0) {
+      updateCoins(dt);
+      updateHud();
+      game.victoryTime -= dt;
+      if (game.victoryTime <= 0) finish(true);
+      return;
+    }
+    game.time = timed ? Math.min(phaseTime, game.time + dt) : game.time + dt;
+    if (timed && game.time >= phaseTime) return finish(true);
     updatePlayer(dt);
     updateWeapons(dt);
     updateEnemies(dt);
@@ -846,6 +927,25 @@
     outline(points, color, fill);
   }
 
+  function drawBoss(boss) {
+    const { x, y, age, tier, fire, color } = boss;
+    const charge = Math.max(0, 1 - fire / .38);
+    const rim = charge > 0 ? '#ffd1ce' : color;
+    for (let layer = tier; layer < 2; layer += 1) {
+      const direction = layer % 2 === 0 ? 1 : -1;
+      const radius = boss.radius - layer * 12;
+      for (let i = 0; i < 6; i += 1) {
+        const angle = age * .65 * direction + i * Math.PI / 3;
+        const px = x + Math.cos(angle) * radius;
+        const py = y + Math.sin(angle) * radius;
+        const size = layer === 0 ? 14 : 11;
+        polygon(px, py, size + charge * 2, layer === 0 ? 4 : 3, angle + Math.PI / 4, rim, '#3c222d');
+      }
+    }
+    polygon(x, y, 32 + charge * 5, 6, age * -.9, rim, '#38202c');
+    polygon(x, y, 17 + charge * 4, 4, age * 1.25, '#fac0bd', tier === 2 ? '#b15468' : '#742f49');
+  }
+
   function draw() {
     ctx.fillStyle = '#0b131c';
     ctx.fillRect(0, 0, width, height);
@@ -864,6 +964,7 @@
     }
     ctx.globalAlpha = 1;
     for (const enemy of game.enemies) {
+      if (enemy.type === 'boss') { drawBoss(enemy); continue; }
       const angle = Math.PI + (enemy.type === 'wave' ? enemy.age : 0);
       polygon(enemy.x, enemy.y, enemy.radius, enemy.sides, angle, enemy.color, `${enemy.color}29`);
       polygon(enemy.x, enemy.y, enemy.radius * .47, enemy.sides, -angle, enemy.color, '#18202b');
@@ -903,7 +1004,8 @@
     ctx.font = '14px monospace';
     ctx.fillStyle = '#92aab1';
     const remaining = Math.max(0, Math.ceil(phaseTime - game.time));
-    ctx.fillText(game.practice ? `CREDIT ◇ ${game.credits}` : `PHASE ${phaseLabel()}  /  00:${String(remaining).padStart(2, '0')}`, 17, height - 18);
+    if (game.practice) ctx.fillText(`CREDIT ◇ ${game.credits}`, 17, height - 18);
+    else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  00:${String(remaining).padStart(2, '0')}`, 17, height - 18);
   }
 
   function togglePause() {
@@ -1010,12 +1112,12 @@
     if (screen !== 'play' || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
-    } else if (!game.paused && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
+    } else if (!game.paused && game.victoryTime <= 0 && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
       if (!event.repeat) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
     } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
       event.preventDefault();
       if (event.code === 'Space') {
-        if (!event.repeat) dodge();
+        if (!event.repeat && game.victoryTime <= 0) dodge();
       } else keys.add(event.code);
     }
   });

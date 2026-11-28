@@ -379,7 +379,9 @@
     chain: { speed: [780, 940], life: 2.6, range: [240, 310], hops: [3, 5], radius: [6, 19], rangeGrowth: 25, hopGrowth: 1 },
     stigma: { life: [1.5, 2.25], radius: [61, 105], growth: 8, pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [1, 7], growth: [1, 2], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
-    sword: { secondDelay: .19, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29] },
+    sword: { secondDelay: .19, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29],
+      firstSweep: [2 * Math.PI / 3, -Math.PI / 6], secondSweep: [-2 * Math.PI / 3, Math.PI / 6],
+      enhancedSecondSweep: [Math.PI / 3, -2 * Math.PI / 3] },
   };
   const weaponVisuals = {
     rapid: { outerRadius: 4.5, coreRadius: 2.6 },
@@ -952,11 +954,10 @@
           warp: { x, y, spread, age: 0 } });
       }
     } else if (pattern === 'sword') {
-      const angle = Math.PI / 6;
-      const [from, to] = index === 0 ? [4 * angle, -angle] : enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle];
-      const radius = (index === 1 && enhanced ? profile.enhancedSecondRadius : profile.radius) + size * profile.growth;
-      strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode]);
       const backStrike = enhanced && index === 1;
+      const [from, to] = swordSweep(index, enhanced);
+      const radius = (backStrike ? profile.enhancedSecondRadius : profile.radius) + size * profile.growth;
+      strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode]);
       const fx = weaponVisuals.sword;
       const drawTime = backStrike ? fx.backDrawTime : fx.drawTime;
       addEffect(attack, 'swordCut', drawTime + fx.fade, { x, y, radius, from, to, drawTime, fade: fx.fade, backStrike });
@@ -977,6 +978,12 @@
 
   function addEffect(attack, kind, life, geometry) {
     game.effects.push({ kind, color: attack.color, opacity: attack.opacity, copied: attack.copied, ...geometry, life, duration: life });
+  }
+
+  function swordSweep(index, enhanced) {
+    const { firstSweep, secondSweep, enhancedSecondSweep } = weaponTuning.sword;
+    if (index === 0) return firstSweep;
+    return enhanced ? enhancedSecondSweep : secondSweep;
   }
 
   function strikeArc(attack, center, radius, from, to, thickness) {
@@ -2394,9 +2401,8 @@
             drawTime: fx.drawTime, fade: fx.fade });
       }
     } else if (attack === 'sword') {
-      const angle = Math.PI / 6;
-      const end = enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle];
-      for (const [i, [from, to]] of [[4 * angle, -angle], end].entries()) {
+      for (let i = 0; i < 2; i += 1) {
+        const [from, to] = swordSweep(i, enhanced);
         const backStrike = i === 1 && enhanced;
         const drawTime = backStrike ? fx.backDrawTime : fx.drawTime;
         previewEffect(target, 'swordCut', age - (i ? (enhanced ? profile.enhancedDelay : profile.secondDelay) : 0), drawTime + fx.fade,

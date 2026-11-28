@@ -332,7 +332,7 @@
     { title: '移動と自動攻撃', keys: 'WASD', action: '自機を移動',
       paragraphs: ['弾は自動で右へ飛びます。', '自機を動かして、標的と高さを合わせましょう。'] },
     { title: '武器切替・サブ・強化攻撃', keys: 'J / K', action: '練習用の武器を切り替える',
-      paragraphs: ['CTが満タンの武器に切り替えると、強化攻撃が出ます。', 'サブ枠があれば、最近メインで使った武器も自動で通常攻撃します。'] },
+      paragraphs: ['メイン武器はCTが溜まるたびに、自動で強化攻撃を出します。', 'CTが溜まった別の武器に切り替えると、すぐに強化攻撃が出ます。', 'サブ枠があれば、最近メインで使った武器も自動で通常攻撃します。'] },
     { title: '回避', keys: 'SPACE', action: '回避して敵弾をすり抜ける',
       paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
     { title: 'SPと特殊スキル', keys: 'SHIFT / ENTER', action: 'スキルを選択 / 発動',
@@ -668,7 +668,7 @@
     game.stats.switches += 1;
     game.main = weapon;
     game.recent = [weapon, ...game.recent.filter((previous) => previous !== weapon)];
-    if (game.boost > 0 || game.loadout.filter(Boolean).length < 2 || weapon.cooldown > 0) return;
+    if (game.boost > 0 || weapon.cooldown > 0) return;
     activateEnhanced([weapon]);
   }
 
@@ -842,6 +842,9 @@
       if (game.transition) return;
       weapon.burstLeft -= 1;
       weapon.fire += (weapon.burstLeft > 0 ? .085 : spec.interval) * timingScale(weapon);
+    }
+    if (normal > 0 && game.main.cooldown === 0 && (!game.practice || game.lesson === 2)) {
+      activateEnhanced([game.main]);
     }
     const repeats = game.repeats;
     game.repeats = [];
@@ -1449,7 +1452,6 @@
     boostMeter.style.transform = `scaleX(${game.boost / specialTuning.boostTime})`;
     get('credit').textContent = `◇ ${game.credits.toLocaleString('ja-JP')}`;
     const subs = subWeapons();
-    const unlocked = game.loadout.filter(Boolean).length >= 2;
     slots.forEach((slot, index) => {
       const weapon = game.loadout[index];
       const [mark, meter] = slot.children;
@@ -1457,7 +1459,7 @@
       slot.classList.toggle('sub', subs.includes(weapon));
       slot.style.setProperty('--weapon', weapon?.spec.color || 'transparent');
       mark.textContent = weapon ? `${weapon.spec.mark} ${weapon.level}` : '';
-      meter.hidden = !weapon || !unlocked;
+      meter.hidden = !weapon;
       if (!meter.hidden) {
         const hasHistory = weapon.spec.id !== 'deception' || game.history.enhanced !== null;
         const fill = hasHistory ? 1 - (weapon.ctLimit ? weapon.cooldown / weapon.ctLimit : 0) : 0;

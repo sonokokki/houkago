@@ -560,6 +560,7 @@
   const shakePadding = Math.ceil(Math.max(...Object.values(shakeTuning.caps)) * Math.max(...Object.values(shakeTuning.levels)));
   const abilityTuning = { buffTime: 3, autoSpBaseInterval: 6, autoSpAmount: 1, refrainChance: .21, refrainDelay: .5 };
   const economyTuning = {
+    creditRate: 40,
     startCredit: 0, rerollStart: 4, rerollStep: 3, priceStepDivisor: 3,
     magnet: 65, pickupRadius: 16, pickupSpeed: 320, clearPickupSpeed: 865, driftSpeed: 96,
     normalDrops: { straight: 1, wave: 1, charger: 1, splitter: 1, gun: 2, fan: 2, support: 2, heavy: 3 },
@@ -570,21 +571,21 @@
     maxLevel: 3, levelPower: [1, 1.28, 1.28], normalIntervalScale: [2.5, 1.75, 1], enhancedCtScale: [1.5, 1.25, 1],
     enhancedPower: 1.8, subPower: .5, subOpacity: .76, burstInterval: .085,
     projectileSpeed: 540, projectileLife: 1.5, projectileRadius: 4, homingRange: 300, homingTurn: 8,
-    fanLevelAngle: .13, homingLevelAngle: .17, radialLevelCount: 2,
+    fanLevelAngle: .13, homingLevelAngle: .17,
     slash: { offset: [125, 90], radius: [47, 65], thickness: [15, 20], step: 86, growth: 7, angle: 1.25 },
-    blast: { offset: [47, 60], radius: [60, 107], growth: 10 },
-    vertical: { speed: 570, life: [.62, .77], radius: [24, 55], growth: 6, seedRadius: 5 },
-    laser: { speed: 920, life: 1.15, length: [92, 163], radius: [4, 10], lengthGrowth: 22, radiusGrowth: 1 },
-    chain: { speed: 780, life: 2.6, range: 240, rangeGrowth: 25, count: [1, 3], hops: [3, 5], hopGrowth: 1 },
-    stigma: { life: [1.5, 2.25], radius: [61, 105], growth: 8, pullSpeed: 105, pulseInterval: .3 },
+    blast: { offset: [47, 60], radius: [[60, 70, 80], [120, 150, 180]] },
+    vertical: { speed: 570, life: [.62, .77], radius: [[24, 30, 36], [45, 65, 85]], seedRadius: 5 },
+    laser: { speed: 920, life: 1.15, length: [92, 163], radius: [[4, 5, 6], [8, 12, 18]], lengthGrowth: 22 },
+    chain: { speed: 780, life: 2.6, range: 240, rangeGrowth: 25, enhancedCount: [2, 3, 4], hops: [3, 5], hopGrowth: 1 },
+    stigma: { life: [[1.5, 1.5, 1.5], [1.8, 2.4, 3]], radius: [[61, 69, 77], [90, 120, 150]], pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [1, 7], growth: [1, 2], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
-    sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29],
+    sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: [110, 145, 180], growth: 8, thickness: [22, 29],
       firstSweep: [2 * Math.PI / 3, -Math.PI / 6], secondSweep: [-2 * Math.PI / 3, Math.PI / 6],
       enhancedSecondSweep: [Math.PI / 3, -2 * Math.PI / 3] },
   };
   const weaponVisuals = {
     rapid: { outerRadius: 4.5, coreRadius: 2.6 },
-    spread: { length: 12, width: 12, volleys: 3, interval: .085 },
+    spread: { length: 12, width: 12, interval: .085 },
     homing: { length: 15, width: 12 },
     slash: { drawTime: .14, fade: .30, scale: [.8, 1] },
     sword: { drawTime: .17, backDrawTime: .12, fade: .23 },
@@ -645,7 +646,7 @@
   const skills = [
     { icon: '＋', name: 'HP回復', cost: 15 },
     { icon: '◉', name: '衝撃波', cost: 15 },
-    { icon: 'ϟ', name: 'CT加速', cost: 40 },
+    { icon: 'ϟ', name: 'CT加速', cost: 25 },
   ];
   const skillIcons = skills.map(({ icon, name, cost }) => {
     const node = document.createElement('span');
@@ -660,14 +661,14 @@
   });
   get('sp').setAttribute('aria-valuemax', specialTuning.maxSp);
   const weapons = [
-    { id: 'rapid', price: 11, name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
-    { id: 'spread', price: 13, name: '拡散砲', text: '前方に扇状の散弾', specialText: '角度をずらしながら全周に3斉射', color: '#f7b795', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: weaponVisuals.spread.volleys, delay: weaponVisuals.spread.interval, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
-    { id: 'homing', price: 15, name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', pattern: [-.12, .12], interval: .8, damage: 8, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
-    { id: 'slash', price: 17, name: 'とおり雨', text: '前方に「つ」形の斬撃を出す', specialText: '大きな斬撃が手前から奥へ走る', color: '#9ee2ff', attack: 'slash', interval: .62, damage: 38, ct: 7, special: { volleys: 4, delay: .12 } },
+    { id: 'rapid', price: 11, name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: [4, 6, 8], delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
+    { id: 'spread', price: 13, name: '拡散砲', text: '前方に扇状の散弾', specialText: '角度をずらしながら全周に2〜4斉射', color: '#f7b795', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: [2, 3, 4], delay: weaponVisuals.spread.interval, count: [18, 20, 22] } },
+    { id: 'homing', price: 15, name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', pattern: [-.12, .12], interval: .8, damage: 8, homing: true, ct: 8, special: { volleys: 1, count: [7, 10, 13], outerAngle: [.68, .85, 1.02] } },
+    { id: 'slash', price: 17, name: 'とおり雨', text: '前方に「つ」形の斬撃を出す', specialText: '大きな斬撃が手前から奥へ走る', color: '#9ee2ff', attack: 'slash', interval: .62, damage: 38, ct: 7, special: { volleys: [3, 4, 5], delay: .12 } },
     { id: 'blast', price: 11, name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
     { id: 'vertical', price: 13, name: '青の狭間', text: '前方を照準し、縦に貫く光柱を出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
     { id: 'laser', price: 15, name: '放課後の速度', text: '前方へ深紅の貫通レーザーを撃つ', specialText: '画面右端まで伸びる太いレーザー', color: '#f6f487', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
-    { id: 'chain', price: 17, name: 'ちかくのそげき', text: '最寄りの敵へ1発撃つ。標的がいなければ直進し、命中後に連鎖', specialText: '3発を同時に撃ち、各弾が独立して連鎖。1発あたりの最大命中数が増える', color: '#9bd2fa', subOpacity: .8, attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
+    { id: 'chain', price: 17, name: 'ちかくのそげき', text: '最寄りの敵へ1発撃つ。標的がいなければ直進し、命中後に連鎖', specialText: 'Lvに応じて2〜4発を同時に撃つ。各弾が独立して連鎖し、最大命中数も増える', color: '#9bd2fa', subOpacity: .8, attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
     { id: 'stigma', price: 11, name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
     { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', attack: 'punish', interval: .68, damage: 47, ct: 7, special: { volleys: 1 } },
     { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
@@ -1612,16 +1613,23 @@
   }
 
   function volleyCount(spec, level, enhanced) {
-    return enhanced ? spec.special.volleys + (spec.burst ? level - 1 : 0) : spec.burst ?? 1;
+    if (!enhanced) return spec.burst ?? 1;
+    const count = spec.special.volleys;
+    return Array.isArray(count) ? count[level - 1] : count;
   }
 
   function volleyAngles(spec, level, enhanced, index = 0) {
-    const base = enhanced ? spec.special.angles : spec.pattern;
     if (enhanced && spec.id === 'spread') {
-      const count = base.length + (level - 1) * weaponTuning.radialLevelCount;
-      const offset = index / spec.special.volleys;
+      const count = spec.special.count[level - 1];
+      const offset = index / volleyCount(spec, level, true);
       return Array.from({ length: count }, (_, i) => (i + offset) * Math.PI * 2 / count);
     }
+    if (enhanced && spec.homing) {
+      const count = spec.special.count[level - 1];
+      const edge = spec.special.outerAngle[level - 1];
+      return Array.from({ length: count }, (_, i) => edge * (2 * i / (count - 1) - 1));
+    }
+    const base = enhanced ? spec.special.angles : spec.pattern;
     if (level === 1 || spec.burst) return base;
     const extra = (spec.homing ? weaponTuning.homingLevelAngle : weaponTuning.fanLevelAngle) * (level - 1);
     return [base[0] - extra, ...base, base.at(-1) + extra];
@@ -1662,24 +1670,25 @@
       addEffect(attack, 'rainCut', fx.drawTime + fx.fade, { ...center, radius: radius * fx.scale[mode], drawTime: fx.drawTime, fade: fx.fade });
     } else if (pattern === 'blast') {
       const center = { x: x + profile.offset[mode], y };
-      const radius = profile.radius[mode] + size * profile.growth;
+      const radius = profile.radius[mode][size];
       damageArea(attack, (enemy) => hitsEnemy(center, enemy, radius));
       addEffect(attack, 'weaponBlast', weaponVisuals.blast.wave[mode], { ...center, radius, enhanced });
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'explosion');
     } else if (pattern === 'vertical') {
       game.shots.push({ ...attack, x: x + 15, angle: 0, life: profile.life[mode], kind: pattern });
     } else if (pattern === 'laser') {
+      const radius = profile.radius[mode][size];
       game.shots.push({ ...attack, x: x + 15, origin: x, angle: 0, life: profile.life, kind: pattern, hits: new Set(),
-        length: profile.length[mode] + size * profile.lengthGrowth, radius: profile.radius[mode] + size * profile.radiusGrowth });
-      addLaserVisual(attack, x + 15, game.arena?.width ?? width, profile.radius[mode] + size * profile.radiusGrowth);
+        length: profile.length[mode] + size * profile.lengthGrowth, radius });
+      addLaserVisual(attack, x + 15, game.arena?.width ?? width, radius);
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot');
     } else if (pattern === 'chain') {
       const range = profile.range + size * profile.rangeGrowth;
-      const count = profile.count[mode];
+      const count = enhanced ? profile.enhancedCount[size] : 1;
       const targets = game.enemies.filter((enemy) => enemy.hp > 0 && inside(enemy, 0) && distance(attack, enemy) <= range)
         .sort((a, b) => distance(attack, a) - distance(attack, b)).slice(0, count);
       for (let i = 0; i < count; i += 1) {
-        const target = targets[i] ?? targets[0];
+        const target = targets.length ? targets[i % targets.length] : null;
         const shotY = y + chainRoundOffset(i, count);
         const angle = target ? Math.atan2(target.y - shotY, target.x - x) : 0;
         game.shots.push({ ...attack, y: shotY, kind: 'chain', life: profile.life, range, target, angle, approach: { x, y: shotY },
@@ -1687,9 +1696,9 @@
         if (i === 0 && index === 0) shakeWeapon(attack.spec, enhanced, 'shot', angle);
       }
     } else if (pattern === 'stigma') {
-      const radius = profile.radius[mode] + size * profile.growth;
+      const radius = profile.radius[mode][size];
       const center = { x: random(radius, (game.arena?.width ?? width) - radius), y: random(radius, (game.arena?.height ?? height) - radius) };
-      addEffect(attack, 'stigma', profile.life[mode], { ...center, radius, attack, nextPulse: 0 });
+      addEffect(attack, 'stigma', profile.life[mode][size], { ...center, radius, attack, nextPulse: 0 });
     } else if (pattern === 'punish') {
       const target = strongestOnScreen();
       if (!target) return false;
@@ -1705,7 +1714,7 @@
     } else if (pattern === 'sword') {
       const backStrike = enhanced && index === 1;
       const [from, to] = swordSweep(index, enhanced);
-      const radius = (backStrike ? profile.enhancedSecondRadius : profile.radius) + size * profile.growth;
+      const radius = backStrike ? profile.enhancedSecondRadius[size] : profile.radius + size * profile.growth;
       strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode]);
       const fx = weaponVisuals.sword;
       const drawTime = backStrike ? fx.backDrawTime : fx.drawTime;
@@ -2740,7 +2749,7 @@
     const arena = game.arena ?? battleArena;
     if (!hit && shot.life > 0 && shot.x < arena.width) return;
     const x = Math.min(shot.x, arena.width - 2);
-    const radius = profile.radius[Number(shot.enhanced)] + (shot.level - 1) * profile.growth;
+    const radius = profile.radius[Number(shot.enhanced)][shot.level - 1];
     damageArea(shot, (enemy) => hitsEnemyColumn(enemy, x, radius));
     addEffect(shot, 'lightColumn', weaponVisuals.vertical.beam[Number(shot.enhanced)], { x, radius, height: arena.height, enhanced: shot.enhanced });
     shakeWeapon(shot.spec, shot.enhanced, 'beam', Math.PI / 2);
@@ -2824,13 +2833,17 @@
   }
 
   function awardCredit(value) {
-    const bonus = game.creditRemainder + value * abilityEffect('credit');
-    const gained = value + Math.floor(bonus / 100);
+    const scaled = game.creditRemainder + creditUnits(value, abilityEffect('credit'));
+    const gained = Math.floor(scaled / 10000);
     game.credits += gained;
     game.stats.earned += gained;
-    game.creditRemainder = bonus % 100;
+    game.creditRemainder = scaled % 10000;
     if (gained > 0) game.feedback.coin = feedbackTuning.coin;
     sound('coin');
+  }
+
+  function creditUnits(value, bonusPercent) {
+    return value * economyTuning.creditRate * (100 + bonusPercent);
   }
 
   function spendCredit(amount) {
@@ -3696,7 +3709,7 @@
     const collected = attracting && x >= playerX - economyTuning.pickupRadius * scale;
     drawShip(target, 'rapid', playerX, 53, .29);
     if (collected) {
-      const awarded = value + Math.floor(value * increase / 100);
+      const awarded = Math.floor(creditUnits(value, increase) / 10000);
       demoLabel(target, `◇ +${awarded}`, 42, 59, 14, '#f7ca79');
     } else if (x > 10) {
       demoLabel(target, '◆', x, 58, 13, '#f7ca79');

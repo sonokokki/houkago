@@ -355,9 +355,19 @@
   :root[data-display="mobile"] #pause-abilities { display: block; }
   :root[data-display="mobile"] .pause-panel { max-width: 100%; gap: 4px; padding: 8px; }
   :root[data-display="mobile"] #pause-abilities p { font-size: 11px; overflow-wrap: anywhere; }
-  :root[data-display="mobile"] #play[data-view="shop"] > .top { min-height: 34px; padding: 3px 9px; }
+  :root[data-display="mobile"] #play[data-view="shop"] { --shop-header-height: 42px; }
+  :root[data-display="mobile"] #play[data-view="shop"] > .top {
+    height: var(--shop-header-height); min-height: 0; padding: 3px 9px; gap: clamp(4px, 1.3cqw, 12px);
+  }
+  :root[data-display="mobile"] #play[data-view="shop"] :is(.health, .special-hud) { gap: clamp(3px, 1cqw, 8px); }
+  :root[data-display="mobile"] #play[data-view="shop"] .health .bar {
+    width: min(calc(160px * var(--hp-scale, 1)), calc(12cqw * var(--hp-scale, 1)), 18cqw);
+  }
+  :root[data-display="mobile"] #play[data-view="shop"] .special-hud .bar { width: clamp(24px, 8cqw, 100px); }
+  :root[data-display="mobile"] #play[data-view="shop"] .skill-icon { width: clamp(24px, 6cqw, 34px); }
   :root[data-display="mobile"] #play[data-view="shop"] .layout {
-    grid-template-columns: minmax(0, 1fr) clamp(110px, 24%, 200px); height: calc(var(--phone-height) - 36px);
+    grid-template-columns: minmax(0, 1fr) clamp(110px, 24%, 200px);
+    height: calc(var(--phone-height) - var(--shop-header-height) - 2px);
   }
   :root[data-display="mobile"] #play[data-view="shop"] :is(.field, #play-aside, .shop) { height: 100%; min-height: 0; }
   :root[data-display="mobile"] #play[data-view="shop"] #play-aside { padding: 6px; overflow: auto; }

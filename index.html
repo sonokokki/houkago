@@ -357,11 +357,13 @@
   const economyTuning = {
     startCredit: 0, rerollStart: 4, rerollStep: 3, priceStepDivisor: 3,
     magnet: 65, pickupRadius: 16, pickupSpeed: 320, clearPickupSpeed: 865, driftSpeed: 96,
-    normalDrop: 1, commonDrop: 2, gunHeavyDrop: 5, fragmentDrops: [1, 1],
+    normalDrops: { straight: 1, wave: 1, charger: 1, splitter: 1, gun: 2, fan: 2, support: 2, heavy: 3 },
+    fragmentDrops: [1, 1],
     partDrops: [3, 3, 5, 5], bossDrops: [2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 5, 10],
   };
   const weaponTuning = {
-    maxLevel: 3, levelGrowth: .28, enhancedPower: 1.8, subPower: .5, subOpacity: .76, burstInterval: .085,
+    maxLevel: 3, levelPower: [1, 1.28, 1.28], normalIntervalScale: [1, 1, .8],
+    enhancedPower: 1.8, subPower: .5, subOpacity: .76, burstInterval: .085,
     projectileSpeed: 540, projectileLife: 1.5, projectileRadius: 4, homingRange: 300, homingTurn: 8,
     fanLevelAngle: .13, homingLevelAngle: .17, radialLevelCount: 2,
     slash: { offset: [125, 90], radius: [47, 65], thickness: [15, 20], step: 86, growth: 7, angle: 1.25 },
@@ -496,7 +498,7 @@
     { kind: 'prism', name: '分離幾何体', hp: 2900, radius: 50, color: '#e0a0ff', contact: 28, period: [1.9, 1.6, 1.25], shotSpeed: [200, 230, 250] },
   ];
   const finalPhase = bosses.length * phasesPerSector;
-  const levelPower = (level) => 1 + (level - 1) * weaponTuning.levelGrowth;
+  const levelPower = (level) => weaponTuning.levelPower[level - 1];
   const basics = [
     { id: 'hp', name: 'HP', max: 4, price: 9, step: 20, text: '最大HP' },
     { id: 'damage', name: 'DMG', max: 4, price: 11, step: 15, text: '武器火力の増加率' },
@@ -1016,12 +1018,15 @@
         if (!weapon.normalSource) { weapon.fire = 0; continue; }
         weapon.burstLeft = weapon.normalSource.spec.burst || 1;
       }
-      const { spec } = weapon.normalSource;
+      const { spec, level } = weapon.normalSource;
       const index = (spec.burst || 1) - weapon.burstLeft;
       fireVolley(weapon, main ? 1 : Math.min(1, weaponTuning.subPower + abilityEffect('subPower') / 100), false, index, weapon.normalSource);
       if (game.transition) return;
       weapon.burstLeft -= 1;
-      weapon.fire += (weapon.burstLeft > 0 ? weaponTuning.burstInterval : spec.interval) * timingScale(weapon);
+      const betweenShots = weapon.burstLeft > 0;
+      const interval = betweenShots ? weaponTuning.burstInterval : spec.interval;
+      const levelScale = betweenShots || weapon.spec.id === 'deception' ? 1 : weaponTuning.normalIntervalScale[level - 1];
+      weapon.fire += interval * levelScale * timingScale(weapon);
     }
     if (normal > 0 && game.main.cooldown === 0 && (!game.practice || game.lesson === 2)) {
       activateEnhanced([game.main]);
@@ -1482,8 +1487,7 @@
       startShake('partBreak');
       dropCoins(enemy, economyTuning.partDrops, 32);
     } else if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
-    else dropCoins(enemy, [economyTuning.normalDrop + (enemy.rank ?? 0),
-      enemy.type === 'gun' || enemy.type === 'heavy' ? economyTuning.gunHeavyDrop : economyTuning.commonDrop], 16);
+    else dropCoins(enemy, [economyTuning.normalDrops[enemy.type] + (enemy.rank ?? 0)], 16);
     if (enemy.type === 'splitter' && inside(enemy, 0)) {
       for (let i = 0; i < enemy.split; i += 1) {
         const offset = (i - (enemy.split - 1) / 2) * enemyTuning.fragmentSpacing;

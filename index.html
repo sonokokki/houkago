@@ -442,10 +442,26 @@
   };
   const bossTuning = {
     tierRatios: [.66, .33], anchor: .81, firstFireDelay: 1.8, arrivalSpeed: 180,
+    normalDuration: 3, normalRest: 1, majorRest: 2,
     amplitude: { fortress: 54, other: 70, perTier: 16 }, frequency: { fortress: .76, other: 1.25 },
-    armor: { aimDamage: 14, aimSpread: 2, aimSpacing: .14, ringDamage: 12, ringRate: .86, ringCount: [14, 20], ringTurn: .17 },
+    armor: {
+      normal: [['A', 'B'], ['B', 'C'], ['C']], major: [[], [], ['F']], majorAfter: 3,
+      speedScale: [1, 1.1, 1.2],
+      A: { count: 5, speed: 180, interval: .85, damage: 14, spacing: .14 },
+      B: { count: 16, speed: 150, interval: 1, damage: 12, turn: .17 },
+      C: { count: 3, speed: 160, interval: .15, damage: 10, turn: 120 },
+      F: { warning: 1.2, duration: 3.8, width: 40, damage: 15, from: 60, sweep: 120 },
+    },
     fortress: { turretOffsets: [-86, 86], turretX: 28, turretRadius: 21, turretContact: 16,
-      aimDamage: 17, aimRate: .8, aimSpread: 2, aimSpacing: .19, turretDamage: 13, turretRate: 1.13, turretSpacing: .1 },
+      normal: [['A', 'B'], ['A', 'D'], ['E', 'F', 'B']], major: [['C1'], ['C2', 'C3'], ['C4']], majorAfter: 2,
+      A: { count: 5, speed: 190, interval: .85, damage: 13, spacing: 6, angle: 25 },
+      B: { speed: 280, interval: .2, damage: 13 },
+      D: { count: 5, speed: 170, interval: 1.5, damage: 17, spacing: 15 },
+      E: { count: 12, speed: 180, interval: 1.5, damage: 17, splitAt: .7 },
+      F: { count: 7, speed: 200, interval: .85, damage: 17, turretDamage: 13, spacing: 10 },
+      laser: { warning: 1, width: 60, damage: 15, duration: [2, 4, 3.5, 4], stagger: 1.8 },
+      central: { count: 3, speed: 200, interval: .6, damage: 17, spacing: 8 },
+    },
     prism: { partRadius: 14, initialParts: 3, distanceBase: 40, distanceSwing: 34, distanceGrowth: 18,
       pulseRate: 1, pulseGrowth: .2, spinRate: .65, spinGrowth: .16, aimDamage: 14, aimSpacing: .12,
       addedRingDamage: 13, addedRingRate: .7, addedRingCount: 12, addedRingGrowth: 4, addedRingTurn: .21,
@@ -645,8 +661,8 @@
   const finishingDuration = 10;
   const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'game-over': 2.5, 'game-clear': 2.5 };
   const bosses = [
-    { kind: 'armor', name: '回転多層装甲', hp: 840, radius: 54, color: '#f18b96', contact: 19, period: [2.15, 1.8, 1.46], shotSpeed: [185, 205, 230] },
-    { kind: 'fortress', name: '大型要塞', hp: 1650, radius: 54, color: '#fac081', contact: 24, period: [2.05, 1.75, 1.4], shotSpeed: [190, 215, 235], turrets: 250 },
+    { kind: 'armor', name: '回転多層装甲', hp: 840, radius: 54, color: '#f18b96', contact: 19 },
+    { kind: 'fortress', name: '大型要塞', hp: 1650, radius: 54, color: '#fac081', contact: 24, turrets: 250 },
     { kind: 'prism', name: '分離幾何体', hp: 2900, radius: 50, color: '#e0a0ff', contact: 28, period: [1.9, 1.6, 1.25], shotSpeed: [200, 230, 250] },
   ];
   const finalPhase = bosses.length * phasesPerSector;
@@ -892,7 +908,8 @@
     game.transition = null;
     if (isBossPhase()) {
       const spec = bosses[sector()];
-      game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: width + 100, y: height / 2, tier: 0, fire: bossTuning.firstFireDelay, salvo: 0 };
+      game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: width + 100, y: height / 2, tier: 0,
+        fire: bossTuning.firstFireDelay, salvo: 0, attack: null, nextAttack: bossTuning.firstFireDelay, normalCount: 0, lastNormal: null };
       if (spec.kind === 'prism') game.boss.parts = deployedParts(game.boss);
       game.enemies.push(game.boss);
       if (spec.turrets) {
@@ -1510,9 +1527,20 @@
       return enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50);
     });
 
-    for (const hazard of game.hazards) {
-      hazard.x += hazard.vx * dt;
-      hazard.y += hazard.vy * dt;
+    const hazardCount = game.hazards.length;
+    for (let i = 0; i < hazardCount; i += 1) {
+      const hazard = game.hazards[i];
+      const travel = hazard.split ? Math.min(dt, hazard.split.remaining) : dt;
+      hazard.x += hazard.vx * travel;
+      hazard.y += hazard.vy * travel;
+      if (hazard.split) {
+        hazard.split.remaining -= dt;
+        if (hazard.split.remaining <= 0) {
+          hazard.spent = true;
+          if (inside(hazard, 0)) ringSalvo(hazard, hazard.split.speed, hazard.damage, hazard.split.count, 0);
+          continue;
+        }
+      }
       if (distance(game.player, hazard) >= tuning.hazardRadius) continue;
       if (game.player.dodge > 0 && !hazard.grazed) {
         hazard.grazed = true;
@@ -1524,10 +1552,13 @@
       }
     }
     game.hazards = game.hazards.filter((hazard) => !hazard.spent && inside(hazard, 12));
+    updateBossBeams();
   }
 
   function enemyShot(enemy, angle, speed, damage) {
-    game.hazards.push({ x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage });
+    const hazard = { x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage };
+    game.hazards.push(hazard);
+    return hazard;
   }
 
   function aimedSalvo(origin, speed, damage, size, spacing) {
@@ -1556,43 +1587,197 @@
     return enemy.kind === 'prism' && enemy.parts.some((part) => distance(point, part) < bossTuning.prism.partRadius + radius);
   }
 
+  function bossTurrets(boss) {
+    return game.enemies.filter((enemy) => enemy.type === 'turret' && enemy.boss === boss && enemy.hp > 0);
+  }
+
+  const radians = (degrees) => degrees * Math.PI / 180;
+
+  function bossFan(origin, angle, { count, speed, damage, spacing }) {
+    for (let i = 0; i < count; i += 1) enemyShot(origin, angle + (i - (count - 1) / 2) * spacing, speed, damage);
+  }
+
+  function addBossFire(attack, interval, fire, start = 0, end = attack.duration) {
+    attack.streams.push({ interval, fire, start, end, count: 0 });
+  }
+
+  function addBossBeam(attack, profile, origin, offset = 0) {
+    const start = offset + profile.warning;
+    attack.beams.push({ ...profile, origin, offset, start, end: start + profile.duration });
+    attack.duration = Math.max(attack.duration, start + profile.duration);
+  }
+
+  function startArmorAttack(boss, attack, profile) {
+    const { id } = attack;
+    const tuning = profile[id];
+    const { damage, count, turn, interval } = tuning;
+    const speed = tuning.speed * profile.speedScale[boss.tier];
+    if (id === 'A') {
+      addBossFire(attack, interval, () => aimedSalvo(boss, speed, damage, (count - 1) / 2, tuning.spacing));
+    } else if (id === 'B') {
+      addBossFire(attack, interval, (_, volley) => ringSalvo(boss, speed, damage, count, volley * turn));
+    } else if (id === 'C') {
+      addBossFire(attack, interval, (at) => ringSalvo(boss, speed, damage, count, at * turn * count / 360));
+    } else {
+      addBossBeam(attack, tuning, () => boss);
+    }
+  }
+
+  function startFortressAttack(boss, attack, profile) {
+    const { id } = attack;
+    if (attack.major) {
+      const laser = profile.laser;
+      const version = Number(id[1]);
+      const duration = laser.duration[version - 1];
+      const offsets = version === 3 ? [0, laser.stagger] : [0, 0];
+      const turrets = bossTurrets(boss);
+      const sources = version === 1 ? turrets.slice(0, 1) : turrets;
+      for (const turret of sources) {
+        const offset = offsets[Number(turret.offset > 0)];
+        addBossBeam(attack, { ...laser, duration }, () => turret.hp > 0 ? turret : null, offset);
+      }
+      if (version === 4) {
+        const { interval, spacing, ...central } = profile.central;
+        attack.duration = laser.warning + duration;
+        addBossFire(attack, interval, () => bossFan(boss, Math.PI, { ...central, spacing: radians(spacing) }), laser.warning);
+      }
+      return;
+    }
+    const { interval, spacing, ...tuning } = profile[id];
+    addBossFire(attack, interval, (_, volley) => {
+      const turrets = bossTurrets(boss);
+      if (id === 'A') {
+        for (const turret of turrets) bossFan(turret, Math.PI + Math.sign(turret.offset) * radians(tuning.angle),
+          { ...tuning, spacing: radians(spacing) });
+      } else if (id === 'B') {
+        const turret = turrets[volley % turrets.length];
+        if (turret) aimedSalvo(turret, tuning.speed, tuning.damage, 0, 0);
+      } else if (id === 'D') {
+        bossFan(boss, Math.PI, { ...tuning, spacing: radians(spacing) });
+      } else if (id === 'E') {
+        const shell = enemyShot(boss, Math.PI, tuning.speed, tuning.damage);
+        shell.split = { remaining: tuning.splitAt, count: tuning.count, speed: tuning.speed };
+      } else {
+        bossFan(boss, Math.PI, { ...tuning, spacing: radians(spacing) });
+        for (const turret of turrets) bossFan(turret, Math.PI, { ...tuning, damage: tuning.turretDamage, spacing: radians(spacing) });
+      }
+    });
+  }
+
+  function chooseBossAttack(boss, profile) {
+    let normal = profile.normal[boss.tier];
+    let major = profile.major[boss.tier];
+    if (boss.kind === 'fortress' && !bossTurrets(boss).length) {
+      normal = normal.filter((id) => id !== 'A' && id !== 'B');
+      major = major.filter((id) => id === 'C4');
+    }
+    const useMajor = major.length > 0 && boss.normalCount >= profile.majorAfter;
+    const choices = useMajor ? major : normal.length > 1 ? normal.filter((id) => id !== boss.lastNormal) : normal;
+    if (!choices.length) return;
+    const id = choices[Math.floor(Math.random() * choices.length)];
+    const attack = { id, major: useMajor, start: boss.nextAttack, duration: useMajor ? 0 : bossTuning.normalDuration, streams: [], beams: [] };
+    boss.attack = attack;
+    if (boss.kind === 'armor') startArmorAttack(boss, attack, profile);
+    else startFortressAttack(boss, attack, profile);
+    if (useMajor) boss.normalCount = 0;
+    else {
+      boss.lastNormal = id;
+      boss.normalCount += 1;
+    }
+  }
+
+  function runBossAttack(boss, profile) {
+    if (!boss.attack && boss.age + 1e-9 >= boss.nextAttack) chooseBossAttack(boss, profile);
+    const attack = boss.attack;
+    if (!attack) return;
+    const elapsed = boss.age - attack.start;
+    for (const stream of attack.streams) {
+      let at = stream.start + stream.count * stream.interval;
+      while (at < stream.end - 1e-9 && at <= elapsed + 1e-9) {
+        stream.fire(at, stream.count);
+        stream.count += 1;
+        at = stream.start + stream.count * stream.interval;
+      }
+    }
+    if (elapsed + 1e-9 >= attack.duration) {
+      boss.nextAttack = attack.start + attack.duration + (attack.major ? bossTuning.majorRest : bossTuning.normalRest);
+      boss.attack = null;
+    }
+  }
+
+  function bossBeamGeometry(beam, elapsed) {
+    if (elapsed < beam.offset - 1e-9 || elapsed >= beam.end) return null;
+    const origin = beam.origin();
+    if (!origin) return null;
+    const live = elapsed + 1e-9 >= beam.start;
+    const phase = live ? clamp((elapsed - beam.start) / beam.duration, 0, 1) : 0;
+    const angle = Math.PI + radians((beam.from ?? 0) - (beam.sweep ?? 0) * phase);
+    return { origin, x: 0, y: origin.y - origin.x * Math.tan(angle), live };
+  }
+
+  function segmentDistanceSquared(point, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const length = dx * dx + dy * dy;
+    const t = length ? clamp(((point.x - ax) * dx + (point.y - ay) * dy) / length, 0, 1) : 0;
+    return (point.x - ax - t * dx) ** 2 + (point.y - ay - t * dy) ** 2;
+  }
+
+  function updateBossBeams() {
+    const boss = game.boss;
+    if (!boss?.attack) return;
+    const elapsed = boss.age - boss.attack.start;
+    const player = game.player;
+    for (const beam of boss.attack.beams) {
+      const shape = bossBeamGeometry(beam, elapsed);
+      if (!shape?.live) continue;
+      const { origin, x, y } = shape;
+      if (segmentDistanceSquared(player, origin.x, origin.y, x, y) < (beam.width / 2 + tuning.hazardRadius) ** 2) {
+        damagePlayer(beam.damage, x - origin.x, y - origin.y);
+      }
+    }
+  }
+
   function updateBoss(boss, dt) {
     const { tier } = boss;
     boss.x = Math.max(width * bossTuning.anchor, boss.x - dt * bossTuning.arrivalSpeed);
     const movement = boss.kind === 'fortress' ? 'fortress' : 'other';
     const amplitude = bossTuning.amplitude[movement] + (movement === 'other' ? tier * bossTuning.amplitude.perTier : 0);
     boss.y = height / 2 + Math.sin(boss.age * bossTuning.frequency[movement]) * amplitude;
-    if (boss.kind === 'prism') boss.parts = deployedParts(boss);
+    if (boss.kind === 'fortress') {
+      for (const turret of bossTurrets(boss)) {
+        turret.x = boss.x - bossTuning.fortress.turretX;
+        turret.y = boss.y + turret.offset;
+      }
+    }
+    if (boss.kind !== 'prism') {
+      runBossAttack(boss, bossTuning[boss.kind]);
+      return;
+    }
+    boss.parts = deployedParts(boss);
     boss.fire -= dt;
     if (boss.fire > 0) return;
     const speed = boss.shotSpeed[tier];
-    const profile = bossTuning[boss.kind];
-    if (boss.kind === 'fortress') {
-      aimedSalvo(boss, speed * profile.aimRate, profile.aimDamage, profile.aimSpread + tier, profile.aimSpacing);
-      for (const turret of game.enemies) {
-        if (turret.type !== 'turret' || turret.hp <= 0) continue;
-        aimedSalvo(turret, speed * profile.turretRate, profile.turretDamage, tier === 0 ? 0 : 1, profile.turretSpacing);
-      }
-    } else if (boss.kind === 'prism') {
-      if (boss.salvo % 2 === 1) {
-        for (const part of boss.parts) aimedSalvo(part, speed, profile.aimDamage, tier === 2 ? 1 : 0, profile.aimSpacing);
-        if (tier > 0) ringSalvo(boss, speed * profile.addedRingRate, profile.addedRingDamage,
-          profile.addedRingCount + tier * profile.addedRingGrowth, boss.salvo * profile.addedRingTurn);
-      } else {
-        ringSalvo(boss, speed * profile.ringRate, profile.ringDamage, profile.ringCount + tier * profile.ringGrowth, boss.salvo * profile.ringTurn);
-      }
-    } else if (tier > 0 && boss.salvo % 2 === 1) {
-      ringSalvo(boss, speed * profile.ringRate, profile.ringDamage, profile.ringCount[tier - 1], boss.salvo * profile.ringTurn);
+    const profile = bossTuning.prism;
+    if (boss.salvo % 2 === 1) {
+      for (const part of boss.parts) aimedSalvo(part, speed, profile.aimDamage, tier === 2 ? 1 : 0, profile.aimSpacing);
+      if (tier > 0) ringSalvo(boss, speed * profile.addedRingRate, profile.addedRingDamage,
+        profile.addedRingCount + tier * profile.addedRingGrowth, boss.salvo * profile.addedRingTurn);
     } else {
-      aimedSalvo(boss, speed, profile.aimDamage, profile.aimSpread + tier, profile.aimSpacing);
+      ringSalvo(boss, speed * profile.ringRate, profile.ringDamage, profile.ringCount + tier * profile.ringGrowth, boss.salvo * profile.ringTurn);
     }
     boss.salvo += 1;
     boss.fire += boss.period[tier];
   }
 
+
   function updateBossArmor(boss) {
     const ratio = boss.hp / boss.maxHp;
     const tier = bossTuning.tierRatios.filter((threshold) => ratio <= threshold).length;
+    if (boss.tier >= tier) return;
+    boss.attack = null;
+    boss.nextAttack = boss.age;
+    boss.normalCount = 0;
+    boss.lastNormal = null;
     while (boss.tier < tier) {
       boss.tier += 1;
       if (boss.kind === 'armor') startShake('partBreak');
@@ -3353,7 +3538,8 @@
 
   function drawBoss(boss) {
     const { x, y, age, tier, fire, color } = boss;
-    const charge = Math.max(0, 1 - fire / .38);
+    const wait = boss.kind === 'prism' ? fire : boss.nextAttack - age;
+    const charge = boss.attack ? 0 : clamp(1 - wait / .38, 0, 1);
     const rim = charge > 0 ? '#ffd1ce' : color;
     if (boss.kind === 'fortress') {
       outline([[x - 42, y - 57], [x + 42, y - 42], [x + 54, y], [x + 42, y + 42], [x - 42, y + 57], [x - 59, y]], rim, '#392a28', 2);
@@ -3404,7 +3590,7 @@
   function drawTurret(turret) {
     const { x, y, boss, hp, maxHp, color } = turret;
     const angle = Math.atan2(game.player.y - y, game.player.x - x);
-    const stroke = boss.fire < .38 ? '#fff2cc' : color;
+    const stroke = boss.attack?.beams.some((beam) => beam.origin() === turret) ? '#fff2cc' : color;
     polygon(x, y, 22, 4, Math.PI / 4, stroke, '#382b28');
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -3597,9 +3783,10 @@
       else drawWeaponRound(ctx, spec.id, shot.x, shot.y, shot.angle, shot.copied);
     }
     ctx.globalAlpha = 1;
+    drawBossBeams();
     for (const hazard of game.hazards) {
       ctx.beginPath();
-      ctx.arc(hazard.x, hazard.y, 5, 0, Math.PI * 2);
+      ctx.arc(hazard.x, hazard.y, hazard.split ? 10 : 5, 0, Math.PI * 2);
       ctx.fillStyle = '#ff857f';
       ctx.fill();
     }
@@ -3624,6 +3811,30 @@
     const clock = formatClock(remaining);
     if (game.practice) ctx.fillText(`CREDIT ◇ ${game.credits}`, 17, height - 18);
     else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${game.finishing !== null ? 'FINISHING' : clock}`, 17, height - 18);
+  }
+
+  function drawBossBeams() {
+    const boss = game.boss;
+    if (!boss?.attack || game.transition) return;
+    const elapsed = boss.age - boss.attack.start;
+    ctx.save();
+    for (const beam of boss.attack.beams) {
+      const shape = bossBeamGeometry(beam, elapsed);
+      if (!shape) continue;
+      ctx.beginPath();
+      ctx.moveTo(shape.origin.x, shape.origin.y);
+      ctx.lineTo(shape.x, shape.y);
+      ctx.setLineDash(shape.live ? [] : [12, 8]);
+      ctx.strokeStyle = shape.live ? '#ff8587b8' : '#ffd4ac';
+      ctx.lineWidth = shape.live ? beam.width : 2;
+      ctx.stroke();
+      if (shape.live) {
+        ctx.strokeStyle = '#fff3e9';
+        ctx.lineWidth = Math.max(2, beam.width * .12);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   function drawPlayer() {

@@ -31,6 +31,7 @@
   p { color: var(--muted); line-height: 1.7; }
   dl { margin: 20px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 12px 10px; align-items: center; }
   dd { margin: 0; }
+  #practice-info { margin-bottom: 18px; }
   .key { background: #1d2b35; border: 1px solid var(--line); padding: 4px 6px; font-size: 11px; }
   nav { border-top: 1px solid var(--line); }
   nav button:last-child, .primary { background: #1a3836; border-color: #497e72; }
@@ -38,7 +39,10 @@
   .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 12px; }
   .slot { height: 49px; display: grid; padding: 4px; color: var(--muted); background: #0f181f; border: 1px solid var(--line); font-size: 10px; }
   .slot.active { border: 2px solid var(--weapon); padding: 3px; }
+  .slot.sub { border-color: #729bd3; }
   .slot span { justify-self: center; color: var(--weapon); }
+  .slot i { height: 2px; background: var(--weapon); transform-origin: left; }
+  .slot i.ready { box-shadow: 0 0 6px var(--weapon); }
   .panel { padding: clamp(22px, 5vw, 52px); }
   .panel h2 { margin-bottom: 14px; }
   .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
@@ -70,15 +74,14 @@
         <canvas id="field" width="880" height="495" aria-label="シューティングのプレイ領域"></canvas>
         <div class="sheet" id="paused" hidden><h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button></div>
       </div>
-      <aside id="practice-info">
-        <span class="label">CONTROLS</span>
-        <h1>移動と自動攻撃</h1>
-        <p>標的に軸を合わせて撃ち、落ちた通貨に近づいて回収します。ここで操作を試せます。</p>
-        <dl><dt><kbd class="key">WASD</kbd></dt><dd>移動</dd><dt><kbd class="key">SPACE</kbd></dt><dd>回避</dd></dl>
-      </aside>
-      <aside id="inventory" hidden>
-        <span class="label">CREDIT</span>
-        <output class="credits" id="credit">0</output>
+      <aside>
+        <div id="practice-info">
+          <span class="label">CONTROLS</span>
+          <h1>移動と自動攻撃</h1>
+          <p>標的に軸を合わせて撃ち、落ちた通貨に近づいて回収します。</p>
+          <dl><dt><kbd class="key">WASD</kbd></dt><dd>移動</dd><dt><kbd class="key">SPACE</kbd></dt><dd>回避</dd><dt><kbd class="key">J / K</kbd></dt><dd>武器切替</dd></dl>
+        </div>
+        <div id="battle-credit"><span class="label">CREDIT</span><output class="credits" id="credit">0</output></div>
         <span class="label">WEAPONS</span>
         <div class="slots" id="slots"></div>
         <p id="weapon-name"></p>
@@ -122,9 +125,9 @@
   // 試遊用の未確定性能値。操作や進行の確認後に調整する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, magnet: 65 };
   const weapons = [
-    { name: '速射砲', text: '前方へ3発ずつ連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3 },
-    { name: '拡散砲', text: '前方に扇状の散弾', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9 },
-    { name: '誘導弾', text: '近くの敵を追尾', color: '#b2a5ff', mark: '◈', pattern: [-.12, .12], interval: .36, damage: 11, homing: true },
+    { id: 'rapid', name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
+    { id: 'spread', name: '拡散砲', text: '前方に扇状の散弾', specialText: '全周に散弾を発射', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: 1, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
+    { id: 'homing', name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', mark: '◈', pattern: [-.12, .12], interval: .36, damage: 11, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
   ];
   const foes = {
     straight: { hp: 22, speed: 125, radius: 15, color: '#e7a978', contact: 10, sides: 3 },
@@ -141,13 +144,19 @@
   let game;
   let carry = 0;
 
-  const slots = ['U', 'I', 'O', 'J', 'K', 'L'].map((key) => {
+  const weaponKeys = ['U', 'I', 'O', 'J', 'K', 'L'];
+  const pickupOrder = [3, 4, 5, 0, 1, 2];
+  const slots = weaponKeys.map((key) => {
     const slot = document.createElement('div');
     slot.className = 'slot';
-    slot.append(document.createTextNode(key), document.createElement('span'));
+    slot.append(document.createTextNode(key), document.createElement('span'), document.createElement('i'));
     get('slots').append(slot);
     return slot;
   });
+
+  function weaponInstance(spec) {
+    return { spec, level: 1, damage: 0, cooldown: 0, fire: 0, burstLeft: 0 };
+  }
 
   function show(id, focusId) {
     screen = id;
@@ -157,23 +166,70 @@
   }
 
   function newGame(practice, weapon = weapons[0]) {
+    const main = weaponInstance(weapon);
     game = {
-      practice, weapon, paused: false, time: 0, nextWave: 0, wave: 0,
+      practice, main, recent: [main], subCount: 0, paused: false, time: 0, nextWave: 0, wave: 0,
+      loadout: Array(6).fill(null), volleys: [],
       enemies: [], shots: [], hazards: [], coins: [], particles: [], queue: [],
-      credits: practice ? 0 : carry, kills: 0, damage: 0,
-      player: { x: 120, y: height / 2, hp: tuning.hp, dodge: 0, charge: 1, immunity: 0, fire: 0, burstLeft: 0 },
+      credits: practice ? 0 : carry, kills: 0,
+      player: { x: 120, y: height / 2, hp: tuning.hp, dodge: 0, charge: 1, immunity: 0 },
     };
+    game.loadout[pickupOrder[0]] = main;
+    if (practice) game.loadout[pickupOrder[1]] = weaponInstance(weapons[1]);
     get('mode').textContent = practice ? 'HOW TO PLAY / FREE PRACTICE' : 'BATTLE';
     get('practice-info').hidden = get('practice-nav').hidden = !practice;
-    get('inventory').hidden = get('pause').hidden = practice;
+    get('battle-credit').hidden = get('pause').hidden = practice;
     get('paused').hidden = true;
-    slots[3].classList.add('active');
-    slots[3].style.setProperty('--weapon', weapon.color);
-    slots[3].lastChild.textContent = weapon.mark;
-    get('weapon-name').textContent = `${weapon.name}  Lv.1`;
     show('play', practice ? 'reset' : 'pause');
     updateHud();
     draw();
+  }
+
+  function subWeapons() {
+    return game.recent.slice(1, 1 + game.subCount);
+  }
+
+  function switchWeapon(weapon) {
+    if (!weapon || weapon === game.main) return;
+    game.main = weapon;
+    game.recent = [weapon, ...game.recent.filter((previous) => previous !== weapon)];
+    if (game.loadout.filter(Boolean).length < 2 || weapon.cooldown > 0) return;
+    const { volleys, delay } = weapon.spec.special;
+    for (let i = 0; i < volleys; i += 1) {
+      game.volleys.push({ weapon, time: i === 0 ? 0 : i * delay });
+    }
+    weapon.cooldown = weapon.spec.ct;
+    burst(game.player.x, game.player.y, weapon.spec.color, 18);
+  }
+
+  function fireVolley(weapon, multiplier, enhanced = false) {
+    const { x, y } = game.player;
+    const { spec, level } = weapon;
+    const angles = enhanced ? spec.special.angles : spec.pattern;
+    const damage = spec.damage * (1 + (level - 1) * .28) * multiplier * (enhanced ? 1.8 : 1);
+    angles.forEach((angle, i) => {
+      game.shots.push({ weapon, damage, enhanced, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
+    });
+  }
+
+  function updateWeapons(dt) {
+    const subs = subWeapons();
+    for (const weapon of game.loadout.filter(Boolean)) {
+      weapon.cooldown = Math.max(0, weapon.cooldown - dt);
+      const main = weapon === game.main;
+      if (!main && !subs.includes(weapon)) continue;
+      weapon.fire -= dt;
+      if (weapon.fire > 0) continue;
+      fireVolley(weapon, main ? 1 : .5);
+      if (weapon.burstLeft === 0) weapon.burstLeft = weapon.spec.burst || 1;
+      weapon.burstLeft -= 1;
+      weapon.fire += weapon.burstLeft > 0 ? .085 : weapon.spec.interval;
+    }
+    for (const volley of game.volleys) {
+      volley.time -= dt;
+      if (volley.time <= 0) fireVolley(volley.weapon, 1, true);
+    }
+    game.volleys = game.volleys.filter((volley) => volley.time > 0);
   }
 
   function addWave() {
@@ -216,14 +272,6 @@
     p.dodge = Math.max(0, p.dodge - dt);
     p.immunity = Math.max(0, p.immunity - dt);
     p.charge = Math.min(1, p.charge + dt / tuning.dodgeRecharge);
-    p.fire -= dt;
-    if (p.fire > 0) return;
-
-    const weapon = game.weapon;
-    for (const angle of weapon.pattern) game.shots.push({ x: p.x + 16, y: p.y, angle, life: 1.5 });
-    if (p.burstLeft === 0) p.burstLeft = weapon.burst || 1;
-    p.burstLeft -= 1;
-    p.fire += p.burstLeft > 0 ? .085 : weapon.interval;
   }
 
   function damagePlayer(amount) {
@@ -293,9 +341,9 @@
   }
 
   function updateShots(dt) {
-    const { weapon } = game;
     for (const shot of game.shots) {
-      if (weapon.homing) {
+      const { spec } = shot.weapon;
+      if (spec.homing) {
         const target = nearestEnemy(shot);
         if (target) {
           const toward = Math.atan2(target.y - shot.y, target.x - shot.x) - shot.angle;
@@ -308,11 +356,11 @@
       shot.life -= dt;
       const hit = game.enemies.find((enemy) => enemy.hp > 0 && distance(shot, enemy) < enemy.radius + 4);
       if (!hit) continue;
-      game.damage += Math.min(hit.hp, weapon.damage);
-      hit.hp -= weapon.damage;
+      shot.weapon.damage += Math.min(hit.hp, shot.damage);
+      hit.hp -= shot.damage;
       shot.life = 0;
       if (hit.hp <= 0) defeat(hit);
-      else burst(shot.x, shot.y, weapon.color, 4);
+      else burst(shot.x, shot.y, spec.color, 4);
     }
     game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, 22));
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
@@ -350,6 +398,22 @@
     get('dodge').style.setProperty('--charge', `${charge * 100}%`);
     get('dodge').setAttribute('aria-label', charge === 1 ? '回避可能' : '回避を充填中');
     get('credit').textContent = `◇ ${game.credits.toLocaleString('ja-JP')}`;
+    const subs = subWeapons();
+    const unlocked = game.loadout.filter(Boolean).length >= 2;
+    slots.forEach((slot, index) => {
+      const weapon = game.loadout[index];
+      const [mark, meter] = slot.children;
+      slot.classList.toggle('active', weapon === game.main);
+      slot.classList.toggle('sub', subs.includes(weapon));
+      slot.style.setProperty('--weapon', weapon?.spec.color || 'transparent');
+      mark.textContent = weapon ? `${weapon.spec.mark} ${weapon.level}` : '';
+      meter.hidden = !weapon || !unlocked;
+      if (!meter.hidden) {
+        meter.style.transform = `scaleX(${1 - weapon.cooldown / weapon.spec.ct})`;
+        meter.classList.toggle('ready', weapon.cooldown === 0);
+      }
+    });
+    get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
   }
 
   function finish(clear) {
@@ -358,7 +422,8 @@
     get('result-heading').textContent = clear ? 'PHASE CLEAR' : 'GAME OVER';
     get('result-time').textContent = `${Math.min(phaseTime, Math.floor(game.time))}秒`;
     get('result-kills').textContent = game.kills;
-    get('result-damage').textContent = `${game.weapon.name} / ${game.damage.toLocaleString('ja-JP')}`;
+    get('result-damage').textContent = game.loadout.filter(Boolean).sort((a, b) => b.damage - a.damage)
+      .map((weapon) => `${weapon.spec.name} / ${Math.round(weapon.damage).toLocaleString('ja-JP')}`).join('・');
     get('result-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
     show('result', 'retry');
   }
@@ -367,6 +432,7 @@
     game.time += dt;
     if (!game.practice && game.time >= phaseTime) return finish(true);
     updatePlayer(dt);
+    updateWeapons(dt);
     updateEnemies(dt);
     if (game.player.hp === 0) return finish(false);
     updateShots(dt);
@@ -418,10 +484,10 @@
     }
     for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
 
-    ctx.lineWidth = 3;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = game.weapon.color;
     for (const shot of game.shots) {
+      ctx.lineWidth = shot.enhanced ? 4 : 3;
+      ctx.strokeStyle = shot.weapon.spec.color;
       ctx.beginPath();
       ctx.moveTo(shot.x - 13 * Math.cos(shot.angle), shot.y - 13 * Math.sin(shot.angle));
       ctx.lineTo(shot.x, shot.y);
@@ -435,7 +501,7 @@
     }
 
     const { x, y, immunity, dodge: dodging } = game.player;
-    const color = game.weapon.color;
+    const color = game.main.spec.color;
     if (immunity > 0 && Math.floor(immunity * 23) % 2) ctx.globalAlpha = .42;
     outline([[x + 20, y], [x - 16, y - 13], [x - 8, y], [x - 16, y + 13]], color, `${color}35`, 2);
     polygon(x + 1, y, 5, 4, 0, color, color);
@@ -493,6 +559,8 @@
     if (screen !== 'play' || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
+    } else if (!game.paused && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
+      if (!event.repeat) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
     } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
       event.preventDefault();
       if (event.code === 'Space') {

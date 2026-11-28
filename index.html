@@ -22,6 +22,13 @@
   .bar span { display: block; height: 100%; background: var(--mint); transform-origin: left; }
   .ring { width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--mint) var(--charge, 100%), #243740 0); display: grid; place-items: center; }
   .ring::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #101920; }
+  .special-hud { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; color: #c7b4ff; font: 12px ui-monospace, monospace; }
+  .special-hud .bar { width: clamp(32px, 9vw, 100px); background: #342741; }
+  .special-hud .bar span { background: #b397ff; }
+  .skill-icon { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid transparent; color: #a69bb5; }
+  .skill-icon.ready { color: #e8deff; }
+  .skill-icon.selected { border-color: #c7b4ff; }
+  .skill-icon small { font-size: 10px; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 226px; }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
   .boss-hp { position: absolute; height: 4px; inset: 0 0 auto; background: #41252e; }
@@ -76,6 +83,7 @@
   .stats dd { margin-top: 6px; }
   @media (max-width: 690px) {
     body { padding: 10px; }
+    .top { padding-inline: 8px; gap: 6px; flex-wrap: wrap; }
     .layout, .choices, .shop { grid-template-columns: 1fr; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
     .slots { max-width: 190px; }
@@ -88,11 +96,12 @@
     <header class="top">
       <span class="label" id="mode"></span>
       <div class="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span></div>
+      <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
       <button id="pause" type="button" hidden>PAUSE</button>
     </header>
     <div class="layout">
       <div class="field">
-        <canvas id="field" width="880" height="495" aria-label="シューティングのプレイ領域"></canvas>
+        <canvas id="field" width="880" height="495" tabindex="-1" aria-label="シューティングのプレイ領域"></canvas>
         <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
         <div class="sheet" id="paused" hidden><h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button></div>
         <section class="shop" id="shop" hidden>
@@ -129,6 +138,7 @@
     <h2>最初の通常戦</h2>
     <p>45秒間生き残るとフェイズクリア。残った通貨を回収し、ショップで次の戦闘に備えます。</p>
     <p>Spaceで短時間無敵になります。Esc / Pで一時停止できます。</p>
+    <p>回避中に敵弾をすり抜けるとSPを獲得します。Shiftで特殊スキルを選び、Enterで発動します。</p>
     <nav><button type="button" id="back">← BACK</button><button type="button" id="start">START</button></nav>
   </section>
   <section id="select" class="panel" hidden>
@@ -140,6 +150,7 @@
     <span class="label" id="result-phase">RESULT / PHASE 01</span>
     <h2 id="result-heading"></h2>
     <dl class="stats"><div><dt>経過時間</dt><dd id="result-time"></dd></div><div><dt>撃破数</dt><dd id="result-kills"></dd></div><div><dt>武器ダメージ</dt><dd id="result-damage"></dd></div><div><dt>持ち越し通貨</dt><dd id="result-credit"></dd></div></dl>
+    <dl class="stats"><div><dt>特殊スキル使用</dt><dd id="result-skills"></dd></div><div><dt>回避した敵弾</dt><dd id="result-grazes"></dd></div><div><dt>獲得SP</dt><dd id="result-sp"></dd></div></dl>
     <button type="button" class="primary" id="retry">NEXT RUN →</button>
   </section>
 </main>
@@ -162,6 +173,24 @@
 
   // 試遊用の未確定性能値。操作や進行の確認後に調整する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, magnet: 65 };
+  const specialTuning = { maxSp: 100, grazeSp: 5, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
+  const skills = [
+    { icon: '＋', name: 'HP回復', cost: 15 },
+    { icon: '◉', name: '衝撃波', cost: 15 },
+    { icon: 'ϟ', name: 'CT加速', cost: 40 },
+  ];
+  const skillIcons = skills.map(({ icon, name, cost }) => {
+    const node = document.createElement('span');
+    const number = document.createElement('small');
+    node.className = 'skill-icon';
+    node.setAttribute('role', 'img');
+    node.title = `${name} · ${cost} SP`;
+    number.textContent = cost;
+    node.append(icon, number);
+    get('skill-icons').append(node);
+    return node;
+  });
+  get('sp').setAttribute('aria-valuemax', specialTuning.maxSp);
   const weapons = [
     { id: 'rapid', name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
     { id: 'spread', name: '拡散砲', text: '前方に扇状の散弾', specialText: '全周に散弾を発射', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: 1, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
@@ -198,6 +227,9 @@
     { id: 'credit', name: '通貨増加', text: '通貨の回収倍率', max: 3, price: 9, step: 20 },
     { id: 'dodgeTime', name: '回避延長', text: '回避時間', max: 3, price: 9, step: 0.08 },
     { id: 'immunity', name: '無敵延長', text: '被弾後の無敵時間', max: 3, price: 8, step: 0.1 },
+    { id: 'autoSp', name: 'SP自動獲得', text: '戦闘中に1SPを獲得する間隔', max: 3, price: 10, step: -1 },
+    { id: 'refrain', name: 'REFRAIN', text: '強化攻撃時に21%の確率で0.5秒後に再発動する。再発動から連鎖することもある', max: 1, price: 25 },
+    { id: 'resonance', name: '共鳴', text: '強化攻撃時に他武器のCTを蓄積', max: 3, price: 13, step: 4 },
   ];
   const consumables = [
     { id: 'heal', name: 'HP回復', text: '購入時に最大HPの15%を回復', price: 7 },
@@ -248,6 +280,7 @@
     const main = weaponInstance(weapon);
     game = {
       practice, main, recent: [main], phase: 1, totalTime: 0, barrier: false,
+      sp: 0, skill: 0, skillUses: [0, 0, 0], grazes: 0, spEarned: 0,
       upgrades: { hp: 0, damage: 0, dodge: 0, sub: 0 }, abilities: new Map(), shop: null,
       loadout: Array(6).fill(null), volleys: [],
       enemies: [], shots: [], hazards: [], coins: [], particles: [], queue: [],
@@ -262,7 +295,10 @@
   function beginPhase() {
     const { practice, player } = game;
     Object.assign(game, { paused: false, time: 0, nextWave: 0, wave: 0 });
-    for (const key of ['volleys', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue']) game[key] = [];
+    for (const key of ['volleys', 'repeats', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue']) game[key] = [];
+    game.boost = 0;
+    game.shock = 0;
+    game.autoSp = 0;
     game.boss = null;
     game.victoryTime = 0;
     if (isBossPhase()) {
@@ -276,7 +312,7 @@
     get('battle-credit').hidden = get('pause').hidden = practice;
     get('extras').hidden = practice;
     get('paused').hidden = true;
-    show('play', practice ? 'reset' : 'pause');
+    show('play', 'field');
     updateInventory();
     updateHud();
     draw();
@@ -306,13 +342,28 @@
     if (!weapon || weapon === game.main) return;
     game.main = weapon;
     game.recent = [weapon, ...game.recent.filter((previous) => previous !== weapon)];
-    if (game.loadout.filter(Boolean).length < 2 || weapon.cooldown > 0) return;
+    if (game.boost > 0 || game.loadout.filter(Boolean).length < 2 || weapon.cooldown > 0) return;
+    activateEnhanced([weapon]);
+  }
+
+  function activateEnhanced(weapons) {
+    for (const weapon of weapons) weapon.cooldown = weapon.spec.ct;
+    for (const weapon of weapons) emitEnhanced(weapon);
+  }
+
+  function emitEnhanced(weapon) {
     const { spec, level } = weapon;
     const volleys = volleyCount(spec, level, true);
     for (let i = 0; i < volleys; i += 1) {
       game.volleys.push({ weapon, time: i * (spec.special.delay ?? 0) });
     }
-    weapon.cooldown = weapon.spec.ct;
+    const resonance = abilityEffect('resonance') / 100;
+    if (resonance > 0) {
+      for (const other of game.loadout) {
+        if (other && other !== weapon) other.cooldown = Math.max(0, other.cooldown - other.spec.ct * resonance);
+      }
+    }
+    if (game.abilities.has('refrain') && Math.random() < .21) game.repeats.push({ weapon, time: .5 });
     burst(game.player.x, game.player.y, weapon.spec.color, 18);
   }
 
@@ -343,24 +394,90 @@
 
   function updateWeapons(dt) {
     const subs = subWeapons();
-    for (const weapon of game.loadout.filter(Boolean)) {
+    const owned = game.loadout.filter(Boolean);
+    const accelerated = Math.min(dt, game.boost);
+    const ready = [];
+    for (const weapon of owned) {
       const main = weapon === game.main;
       const sub = subs.includes(weapon);
       const ctRate = main ? 1 : 1 + abilityEffect(sub ? 'subCt' : 'standbyCt') / 100;
-      weapon.cooldown = Math.max(0, weapon.cooldown - dt * ctRate);
+      const acceleratedCt = accelerated * specialTuning.boostRate * ctRate;
+      weapon.cooldown = Math.max(0, weapon.cooldown - acceleratedCt);
+      if (accelerated > 0 && weapon.cooldown === 0) ready.push(weapon);
+    }
+    activateEnhanced(ready);
+    game.boost = Math.max(0, game.boost - dt);
+    const normal = dt - accelerated;
+    for (const weapon of owned) {
+      const main = weapon === game.main;
+      const sub = subs.includes(weapon);
+      const ctRate = main ? 1 : 1 + abilityEffect(sub ? 'subCt' : 'standbyCt') / 100;
+      weapon.cooldown = Math.max(0, weapon.cooldown - normal * ctRate);
+      if (normal === 0) continue;
       if (!main && !sub) continue;
-      weapon.fire -= dt;
+      weapon.fire -= normal;
       if (weapon.fire > 0) continue;
       fireVolley(weapon, main ? 1 : Math.min(1, .5 + abilityEffect('subPower') / 100));
       if (weapon.burstLeft === 0) weapon.burstLeft = weapon.spec.burst || 1;
       weapon.burstLeft -= 1;
       weapon.fire += weapon.burstLeft > 0 ? .085 : weapon.spec.interval;
     }
+    const repeats = game.repeats;
+    game.repeats = [];
+    for (const repeat of repeats) {
+      repeat.time -= dt;
+      if (repeat.time <= 0) emitEnhanced(repeat.weapon);
+      else game.repeats.push(repeat);
+    }
     for (const volley of game.volleys) {
       volley.time -= dt;
       if (volley.time <= 0) fireVolley(volley.weapon, 1, true);
     }
     game.volleys = game.volleys.filter((volley) => volley.time > 0);
+  }
+
+  function gainSp(amount) {
+    const gained = Math.min(amount, specialTuning.maxSp - game.sp);
+    game.sp += gained;
+    game.spEarned += gained;
+  }
+
+  function skillReady(index) {
+    return game.sp >= skills[index].cost && (index !== 2 || game.boost === 0);
+  }
+
+  function useSkill() {
+    const i = game.skill;
+    if (!skillReady(i)) return;
+    game.sp -= skills[i].cost;
+    game.skillUses[i] += 1;
+    const p = game.player;
+    if (i === 0) {
+      p.hp = Math.min(maxHp(), p.hp + maxHp() * specialTuning.healFraction);
+      burst(p.x, p.y, '#b9ffd8', 28);
+    } else if (i === 1) {
+      game.shock = .32;
+      game.hazards = [];
+      for (const enemy of [...game.enemies]) {
+        if (enemy.hp > 0 && inside(enemy, 0)) damageEnemy(enemy, specialTuning.shockDamage);
+      }
+      game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
+    } else {
+      game.boost = specialTuning.boostTime;
+      activateEnhanced(game.loadout.filter(Boolean));
+    }
+    updateHud();
+  }
+
+  function updateSpecials(dt) {
+    game.shock = Math.max(0, game.shock - dt);
+    if (!game.abilities.has('autoSp')) return;
+    game.autoSp += dt;
+    const interval = 6 + abilityEffect('autoSp');
+    if (game.autoSp >= interval) {
+      game.autoSp -= interval;
+      gainSp(1);
+    }
   }
 
   function addWave() {
@@ -445,7 +562,15 @@
     for (const hazard of game.hazards) {
       hazard.x += hazard.vx * dt;
       hazard.y += hazard.vy * dt;
-      if (distance(game.player, hazard) < 15 && damagePlayer(hazard.damage)) hazard.spent = true;
+      if (distance(game.player, hazard) >= 15) continue;
+      if (game.player.dodge > 0 && !hazard.grazed) {
+        hazard.grazed = true;
+        game.grazes += 1;
+        gainSp(specialTuning.grazeSp);
+        burst(hazard.x, hazard.y, '#c7a9ff', 16);
+      } else if (damagePlayer(hazard.damage)) {
+        hazard.spent = true;
+      }
     }
     game.hazards = game.hazards.filter((hazard) => !hazard.spent && inside(hazard, 12));
   }
@@ -537,17 +662,20 @@
       shot.life -= dt;
       const hit = game.enemies.find((enemy) => enemy.hp > 0 && distance(shot, enemy) < enemy.radius + 4);
       if (!hit) continue;
-      shot.weapon.damage += Math.min(hit.hp, shot.damage);
-      hit.hp -= shot.damage;
+      damageEnemy(hit, shot.damage, shot.weapon);
       shot.life = 0;
-      if (hit.hp <= 0) defeat(hit);
-      else {
-        if (hit.type === 'boss') updateBossArmor(hit);
-        burst(shot.x, shot.y, spec.color, 4);
-      }
+      if (hit.hp > 0) burst(shot.x, shot.y, spec.color, 4);
     }
     game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, 22));
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
+  }
+
+  function damageEnemy(enemy, amount, weapon) {
+    const dealt = Math.min(enemy.hp, amount);
+    if (weapon) weapon.damage += dealt;
+    enemy.hp -= dealt;
+    if (enemy.hp === 0) defeat(enemy);
+    else if (enemy.type === 'boss') updateBossArmor(enemy);
   }
 
   function updateCoins(dt) {
@@ -594,6 +722,16 @@
     const ring = get('dodge');
     ring.style.background = `conic-gradient(${colors[layer]} ${(charge - layer) * 100}%, ${colors[layer - 1] ?? '#243740'} 0)`;
     ring.setAttribute('aria-label', charge >= 1 ? '回避可能' : '回避を充填中');
+    const spBar = get('sp');
+    spBar.firstElementChild.style.transform = `scaleX(${game.sp / specialTuning.maxSp})`;
+    spBar.setAttribute('aria-valuenow', game.sp);
+    skillIcons.forEach((node, index) => {
+      const selected = game.skill === index;
+      const ready = skillReady(index);
+      node.classList.toggle('selected', selected);
+      node.classList.toggle('ready', ready);
+      node.setAttribute('aria-label', `${skills[index].name} ${skills[index].cost} SP${selected ? '、選択中' : ''}${ready ? '、使用可能' : ''}`);
+    });
     get('credit').textContent = `◇ ${game.credits.toLocaleString('ja-JP')}`;
     const subs = subWeapons();
     const unlocked = game.loadout.filter(Boolean).length >= 2;
@@ -658,6 +796,9 @@
     get('result-damage').textContent = game.loadout.filter(Boolean).sort((a, b) => b.damage - a.damage)
       .map((weapon) => `${weapon.spec.name} / ${Math.round(weapon.damage).toLocaleString('ja-JP')}`).join('・');
     get('result-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
+    get('result-skills').textContent = skills.map(({ icon }, index) => `${icon} ${game.skillUses[index]}回`).join('　');
+    get('result-grazes').textContent = game.grazes;
+    get('result-sp').textContent = game.spEarned;
     show('result', 'retry');
   }
 
@@ -673,6 +814,7 @@
     game.time = timed ? Math.min(phaseTime, game.time + dt) : game.time + dt;
     if (timed && game.time >= phaseTime) return finish(true);
     updatePlayer(dt);
+    updateSpecials(dt);
     updateWeapons(dt);
     updateEnemies(dt);
     if (game.player.hp === 0) return finish(false);
@@ -794,7 +936,10 @@
       maxHp: [maxHp() - level * item.step, ''], dash: [100, '%'], subPower: [50, '%'],
       subCt: [100, '%'], standbyCt: [100, '%'], dodgeCt: [100, '%'], credit: [100, '%'],
       dodgeTime: [tuning.dodgeTime, '秒'], immunity: [tuning.hitImmunity, '秒'],
+      resonance: [0, '%'],
     };
+    if (item.id === 'autoSp') return level === 0 ? `${item.text} ${showNext ? '5秒' : '—'}` :
+      `${item.text} ${6 - level}秒${showNext ? ` → ${5 - level}秒` : ''}`;
     const scale = values[item.id];
     if (!scale) return item.text;
     const [base, suffix] = scale;
@@ -956,6 +1101,14 @@
     for (let x = -offset; x < width; x += 55) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
     for (let y = 28; y < height; y += 55) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
     ctx.stroke();
+    if (game.shock > 0) {
+      const progress = 1 - game.shock / .32;
+      ctx.beginPath();
+      ctx.arc(game.player.x, game.player.y, 35 + progress * width, 0, Math.PI * 2);
+      ctx.lineWidth = 16 * (1 - progress);
+      ctx.strokeStyle = `rgba(191, 161, 255, ${1 - progress})`;
+      ctx.stroke();
+    }
 
     for (const part of game.particles) {
       ctx.globalAlpha = Math.min(1, part.life * 3);
@@ -1014,7 +1167,7 @@
     keys.clear();
     get('paused').hidden = !game.paused;
     get('pause').hidden = game.paused;
-    get(game.paused ? 'resume' : 'pause').focus();
+    get(game.paused ? 'resume' : 'field').focus();
   }
 
   function chooseWeapon() {
@@ -1112,6 +1265,15 @@
     if (screen !== 'play' || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
+    } else if (!game.paused && game.victoryTime <= 0 && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
+      if (event.code === 'Enter' && document.activeElement.tagName === 'BUTTON') return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.code === 'Enter') useSkill();
+      else {
+        game.skill = (game.skill + 1) % skills.length;
+        updateHud();
+      }
     } else if (!game.paused && game.victoryTime <= 0 && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
       if (!event.repeat) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
     } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {

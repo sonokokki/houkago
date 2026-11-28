@@ -313,10 +313,47 @@
   const random = (min, max) => min + Math.random() * (max - min);
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-  // 試遊用の未確定性能値。操作や進行の確認後に調整する。
-  const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, magnet: 65 };
+  // 調整値を変更したら docs/balance_design.md も更新する。
+  const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
   const specialTuning = { maxSp: 100, grazeSp: 5, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
-  const abilityBuffTime = 3;
+  const abilityTuning = { buffTime: 3, autoSpBaseInterval: 6, autoSpAmount: 1, refrainChance: .21, refrainDelay: .5 };
+  const economyTuning = {
+    startCredit: 0, rerollStart: 4, rerollStep: 3, priceStepDivisor: 3,
+    magnet: 65, pickupRadius: 16, pickupSpeed: 320, clearPickupSpeed: 865, driftSpeed: 96,
+    normalDrop: 1, commonDrop: 2, gunHeavyDrop: 5, fragmentDrops: [1, 1],
+    partDrops: [3, 3, 5, 5], bossDrops: [2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 5, 10],
+  };
+  const weaponTuning = {
+    maxLevel: 3, levelGrowth: .28, enhancedPower: 1.8, subPower: .5, subOpacity: .76, burstInterval: .085,
+    projectileSpeed: 540, projectileLife: 1.5, projectileRadius: 4, homingRange: 300, homingTurn: 8,
+    fanLevelAngle: .13, homingLevelAngle: .17, radialLevelCount: 2,
+    slash: { offset: [125, 90], radius: [47, 65], thickness: [15, 20], step: 86, growth: 7, angle: 1.25 },
+    blast: { offset: [47, 60], radius: [60, 107], growth: 10 },
+    vertical: { speed: 570, life: [.62, .77], radius: [24, 55], growth: 6, seedRadius: 5 },
+    laser: { speed: 920, life: 1.15, length: [92, 163], radius: [4, 10], lengthGrowth: 22, radiusGrowth: 1 },
+    chain: { speed: [780, 940], life: 2.6, range: [240, 310], hops: [3, 5], radius: [6, 19], rangeGrowth: 25, hopGrowth: 1 },
+    stigma: { life: [1.5, 2.25], radius: [61, 105], growth: 8, pullSpeed: 105, pulseInterval: .3 },
+    punish: { life: 1.1, count: [1, 7], growth: [1, 2], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
+    sword: { secondDelay: .19, rollBackTime: .24, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29] },
+  };
+  const enemyTuning = {
+    lateFormationChance: .66, rankOneCutoff: [.16, .34, .68], rankTwoChance: .24, rankStartPhase: 3,
+    waveJitter: [-.2, .35], intraSectorWaveStep: .10, waveAmplitude: 44, waveFrequency: 4,
+    chargeApproach: 120, chargeWarning: .66, fireApproach: 185, fireUntil: 8.6, firstFireDelay: 1.4,
+    shotSpeed: { gun: 215, fan: 195 }, shotDamage: 12, shotDamageStep: 3, fanBaseSpread: 2, fanSpacing: .18,
+    fragmentHp: .45, fragmentRadius: 9, fragmentSpeed: 1.45, fragmentContact: .65, fragmentSpacing: 24,
+  };
+  const bossTuning = {
+    tierRatios: [.66, .33], anchor: .81, firstFireDelay: 1.8, arrivalSpeed: 180,
+    amplitude: { fortress: 54, other: 70, perTier: 16 }, frequency: { fortress: .76, other: 1.25 },
+    armor: { aimDamage: 14, aimSpread: 2, aimSpacing: .14, ringDamage: 12, ringRate: .86, ringCount: [14, 20], ringTurn: .17 },
+    fortress: { turretOffsets: [-86, 86], turretX: 28, turretRadius: 21, turretContact: 16,
+      aimDamage: 17, aimRate: .8, aimSpread: 2, aimSpacing: .19, turretDamage: 13, turretRate: 1.13, turretSpacing: .1 },
+    prism: { partRadius: 14, initialParts: 3, distanceBase: 40, distanceSwing: 34, distanceGrowth: 18,
+      pulseRate: 1, pulseGrowth: .2, spinRate: .65, spinGrowth: .16, aimDamage: 14, aimSpacing: .12,
+      addedRingDamage: 13, addedRingRate: .7, addedRingCount: 12, addedRingGrowth: 4, addedRingTurn: .21,
+      ringDamage: 15, ringRate: .86, ringCount: 12, ringGrowth: 6, ringTurn: .23 },
+  };
   const skills = [
     { icon: '＋', name: 'HP回復', cost: 15 },
     { icon: '◉', name: '衝撃波', cost: 15 },
@@ -335,18 +372,18 @@
   });
   get('sp').setAttribute('aria-valuemax', specialTuning.maxSp);
   const weapons = [
-    { id: 'rapid', name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
-    { id: 'spread', name: '拡散砲', text: '前方に扇状の散弾', specialText: '全周に散弾を発射', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: 1, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
-    { id: 'homing', name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', mark: '◈', pattern: [-.12, .12], interval: .36, damage: 11, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
-    { id: 'slash', name: 'とおり雨', text: '前方に「つ」形の斬撃を出す', specialText: '大きな斬撃が手前から奥へ走る', color: '#9ee2ff', mark: '⌢', attack: 'slash', interval: .62, damage: 38, ct: 7, special: { volleys: 4, delay: .12 } },
-    { id: 'blast', name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', mark: '✷', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
-    { id: 'vertical', name: '青の狭間', text: '起点弾の命中地点か射程限界で縦ビームを出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', mark: '│', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
-    { id: 'laser', name: '放課後の速度', text: '前方へ有限長の貫通レーザーを撃つ', specialText: 'より長く太い高威力のレーザー', color: '#f6f487', mark: '═', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
-    { id: 'chain', name: '近くの狙撃', text: '最寄りの敵へ弾を飛ばし、別の敵へ連鎖する', specialText: '大型の徹甲弾が移動経路上の敵にも当たる', color: '#9bd2fa', subOpacity: .8, mark: '⌁', attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
-    { id: 'stigma', name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, mark: '●', attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
-    { id: 'punish', name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', mark: '»', attack: 'punish', interval: .68, damage: 47, ct: 7, special: { volleys: 1 } },
-    { id: 'sword', name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げの後に反転して斬る', color: '#83f4ce', mark: '†', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: .19 } },
-    { id: 'deception', name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff', mark: '▱' },
+    { id: 'rapid', price: 11, name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
+    { id: 'spread', price: 13, name: '拡散砲', text: '前方に扇状の散弾', specialText: '全周に散弾を発射', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: 1, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
+    { id: 'homing', price: 15, name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', mark: '◈', pattern: [-.12, .12], interval: .36, damage: 11, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
+    { id: 'slash', price: 17, name: 'とおり雨', text: '前方に「つ」形の斬撃を出す', specialText: '大きな斬撃が手前から奥へ走る', color: '#9ee2ff', mark: '⌢', attack: 'slash', interval: .62, damage: 38, ct: 7, special: { volleys: 4, delay: .12 } },
+    { id: 'blast', price: 11, name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', mark: '✷', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
+    { id: 'vertical', price: 13, name: '青の狭間', text: '起点弾の命中地点か射程限界で縦ビームを出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', mark: '│', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
+    { id: 'laser', price: 15, name: '放課後の速度', text: '前方へ有限長の貫通レーザーを撃つ', specialText: 'より長く太い高威力のレーザー', color: '#f6f487', mark: '═', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
+    { id: 'chain', price: 17, name: '近くの狙撃', text: '最寄りの敵へ弾を飛ばし、別の敵へ連鎖する', specialText: '大型の徹甲弾が移動経路上の敵にも当たる', color: '#9bd2fa', subOpacity: .8, mark: '⌁', attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
+    { id: 'stigma', price: 11, name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, mark: '●', attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
+    { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', mark: '»', attack: 'punish', interval: .68, damage: 47, ct: 7, special: { volleys: 1 } },
+    { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げの後に反転して斬る', color: '#83f4ce', mark: '†', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: weaponTuning.sword.secondDelay } },
+    { id: 'deception', price: 17, name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff', mark: '▱' },
   ];
   const starterWeapons = weapons.filter(({ id }) => ['rapid', 'spread', 'homing', 'vertical', 'laser'].includes(id));
   const guide = [
@@ -407,7 +444,7 @@
     { kind: 'prism', name: '分離幾何体', hp: 2900, radius: 50, color: '#e0a0ff', contact: 28, period: [1.9, 1.6, 1.25], shotSpeed: [200, 230, 250] },
   ];
   const finalPhase = bosses.length * phasesPerSector;
-  const levelPower = (level) => 1 + (level - 1) * .28;
+  const levelPower = (level) => 1 + (level - 1) * weaponTuning.levelGrowth;
   const basics = [
     { id: 'hp', name: 'HP', max: 4, price: 9, step: 20, text: '最大HP' },
     { id: 'damage', name: 'DMG', max: 4, price: 11, step: 15, text: '武器火力の増加率' },
@@ -427,9 +464,9 @@
       detail: [['回避演出', '回転がゆっくりになり、1回転するまで無敵が続く']] },
     { id: 'immunity', name: '無敵延長', text: '被弾後の無敵時間', max: 3, price: 8, step: 0.1 },
     { id: 'autoSp', name: 'SP自動獲得', text: 'SP獲得間隔', max: 3, price: 10, step: -1,
-      detail: [['効果', '戦闘中、一定時間ごとに1 SPを得る']] },
-    { id: 'refrain', name: 'REFRAIN', text: '強化攻撃を0.5秒後に再発動', max: 1, price: 25,
-      detail: [['発動率', '強化攻撃1回につき21%'], ['連鎖', '再発動した強化攻撃も抽選対象']] },
+      detail: [['効果', `戦闘中、一定時間ごとに${abilityTuning.autoSpAmount} SPを得る`]] },
+    { id: 'refrain', name: 'REFRAIN', text: `強化攻撃を${abilityTuning.refrainDelay}秒後に再発動`, max: 1, price: 25,
+      detail: [['発動率', `強化攻撃1回につき${abilityTuning.refrainChance * 100}%`], ['連鎖', '再発動した強化攻撃も抽選対象']] },
     { id: 'resonance', name: '共鳴', text: '他武器のCT蓄積率', max: 3, price: 13, step: 4,
       detail: [['発動条件', '強化攻撃が発動したとき']] },
     { id: 'ecstasy', name: 'ECSTASY', text: '被弾1回あたりの火力上昇', max: 3, price: 13, step: 5,
@@ -440,9 +477,10 @@
       detail: [['発動条件', 'ダメージを受けたとき']] },
   ];
   const consumables = [
-    { id: 'heal', name: 'HP回復', text: '最大HPの15%を回復', price: 7, detail: [['発動', '購入直後']] },
-    { id: 'barrier', name: 'バリア', text: '被ダメージを10%軽減', price: 8, detail: [['持続', '次のフェイズ終了まで']] },
+    { id: 'heal', name: 'HP回復', fraction: .15, description: (fraction) => `最大HPの${fraction * 100}%を回復`, price: 7, detail: [['発動', '購入直後']] },
+    { id: 'barrier', name: 'バリア', fraction: .1, description: (fraction) => `被ダメージを${fraction * 100}%軽減`, price: 8, detail: [['持続', '次のフェイズ終了まで']] },
   ];
+  const barrierReduction = consumables.find(({ id }) => id === 'barrier').fraction;
   const abilitySpecs = Object.fromEntries(abilities.map((item) => [item.id, item]));
   const barrierIcon = document.createElement('span');
   barrierIcon.className = 'buff-icon';
@@ -462,13 +500,13 @@
     return slot;
   });
   const offers = [
-    ...weapons.map((spec, index) => ({ ...spec, price: 11 + index % 4 * 2, max: 3, type: 'weapon' })),
+    ...weapons.map((spec) => ({ ...spec, max: spec.max ?? weaponTuning.maxLevel, type: 'weapon' })),
     ...abilities.map((spec) => ({ ...spec, type: 'ability' })),
-    ...consumables.map((spec) => ({ ...spec, max: 1, type: 'consumable' })),
+    ...consumables.map((spec) => ({ ...spec, text: spec.description(spec.fraction), max: 1, type: 'consumable' })),
   ];
   let screen;
   let game;
-  let carry = 0;
+  let carry = economyTuning.startCredit;
   let guidePage = 0;
   let guideDemoStart = 0;
   let pausedRun = null;
@@ -613,13 +651,14 @@
     game.transition = null;
     if (isBossPhase()) {
       const spec = bosses[sector()];
-      game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: width + 100, y: height / 2, tier: 0, fire: 1.8, salvo: 0 };
+      game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: width + 100, y: height / 2, tier: 0, fire: bossTuning.firstFireDelay, salvo: 0 };
       if (spec.kind === 'prism') game.boss.parts = deployedParts(game.boss);
       game.enemies.push(game.boss);
       if (spec.turrets) {
-        for (const offset of [-86, 86]) {
-          game.enemies.push({ type: 'turret', hp: spec.turrets, maxHp: spec.turrets, radius: 21, color: spec.color,
-            contact: 16, boss: game.boss, x: game.boss.x - 28, y: game.boss.y + offset, offset, age: 0 });
+        const turret = bossTuning.fortress;
+        for (const offset of turret.turretOffsets) {
+          game.enemies.push({ type: 'turret', hp: spec.turrets, maxHp: spec.turrets, radius: turret.turretRadius, color: spec.color,
+            contact: turret.turretContact, boss: game.boss, x: game.boss.x - turret.turretX, y: game.boss.y + offset, offset, age: 0 });
         }
       }
     }
@@ -729,7 +768,9 @@
         if (other && other !== weapon) other.cooldown = Math.max(0, other.cooldown - other.ctLimit * resonance);
       }
     }
-    if (game.abilities.has('refrain') && Math.random() < .21) game.repeats.push({ weapon, source, time: .5 });
+    if (game.abilities.has('refrain') && Math.random() < abilityTuning.refrainChance) {
+      game.repeats.push({ weapon, source, time: abilityTuning.refrainDelay });
+    }
     burst(game.player.x, game.player.y, spec.color, 18);
   }
 
@@ -741,10 +782,10 @@
     const base = enhanced ? spec.special.angles : spec.pattern;
     if (level === 1 || spec.burst) return base;
     if (enhanced && !spec.homing) {
-      const count = base.length + (level - 1) * 2;
+      const count = base.length + (level - 1) * weaponTuning.radialLevelCount;
       return Array.from({ length: count }, (_, i) => i * Math.PI * 2 / count);
     }
-    const extra = (spec.homing ? .17 : .13) * (level - 1);
+    const extra = (spec.homing ? weaponTuning.homingLevelAngle : weaponTuning.fanLevelAngle) * (level - 1);
     return [base[0] - extra, ...base, base.at(-1) + extra];
   }
 
@@ -752,14 +793,14 @@
     if (!source) return;
     const { x, y } = game.player;
     const { spec, level } = source;
-    const opacity = secondary ? spec.subOpacity ?? .76 : 1;
-    const damage = spec.damage * levelPower(level) * damageMultiplier() * multiplier * (enhanced ? 1.8 : 1);
+    const opacity = secondary ? spec.subOpacity ?? weaponTuning.subOpacity : 1;
+    const damage = spec.damage * levelPower(level) * damageMultiplier() * multiplier * (enhanced ? weaponTuning.enhancedPower : 1);
     if (spec.attack) {
       if (fireSpecialPattern({ x, y, weapon, spec, source, damage, enhanced, index, color: spec.color, opacity, secondary, level, multiplier }, spec.attack) === false) return;
     } else {
       const angles = volleyAngles(spec, level, enhanced);
       angles.forEach((angle, i) => {
-        game.shots.push({ weapon, spec, damage, enhanced, opacity, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
+        game.shots.push({ weapon, spec, damage, enhanced, opacity, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: weaponTuning.projectileLife });
       });
     }
     if (weapon.spec.id !== 'deception' && index === 0) game.history[enhanced ? 'enhanced' : 'normal'] = source;
@@ -768,49 +809,51 @@
   function fireSpecialPattern(attack, pattern) {
     const { x, y, level, enhanced, index } = attack;
     const size = level - 1;
+    const mode = Number(enhanced);
+    const profile = weaponTuning[pattern];
     if (pattern === 'slash') {
-      const center = { x: x + (enhanced ? 90 + index * 86 : 125), y };
-      const radius = (enhanced ? 65 : 47) + size * 7;
-      strikeArc(attack, center, radius, -1.25, 1.25, enhanced ? 20 : 15);
+      const center = { x: x + profile.offset[mode] + index * profile.step, y };
+      const radius = profile.radius[mode] + size * profile.growth;
+      strikeArc(attack, center, radius, -profile.angle, profile.angle, profile.thickness[mode]);
     } else if (pattern === 'blast') {
-      const center = { x: x + (enhanced ? 60 : 47), y };
-      const radius = (enhanced ? 107 : 60) + size * 10;
+      const center = { x: x + profile.offset[mode], y };
+      const radius = profile.radius[mode] + size * profile.growth;
       damageArea(attack, (enemy) => hitsEnemy(center, enemy, radius));
       addEffect(attack, 'blast', .27, { ...center, radius });
     } else if (pattern === 'vertical') {
-      game.shots.push({ ...attack, x: x + 15, angle: 0, life: enhanced ? .77 : .62, kind: pattern });
+      game.shots.push({ ...attack, x: x + 15, angle: 0, life: profile.life[mode], kind: pattern });
     } else if (pattern === 'laser') {
-      game.shots.push({ ...attack, x: x + 15, origin: x, angle: 0, life: 1.15, kind: pattern, hits: new Set(),
-        length: (enhanced ? 163 : 92) + size * 22, radius: (enhanced ? 10 : 4) + size });
+      game.shots.push({ ...attack, x: x + 15, origin: x, angle: 0, life: profile.life, kind: pattern, hits: new Set(),
+        length: profile.length[mode] + size * profile.lengthGrowth, radius: profile.radius[mode] + size * profile.radiusGrowth });
     } else if (pattern === 'chain') {
-      const shot = { ...attack, kind: 'chain', life: 2.6, range: (enhanced ? 310 : 240) + size * 25,
-        hops: (enhanced ? 5 : 3) + size, hits: new Set(), radius: enhanced ? 19 : 6 };
+      const shot = { ...attack, kind: 'chain', life: profile.life, range: profile.range[mode] + size * profile.rangeGrowth,
+        hops: profile.hops[mode] + size * profile.hopGrowth, hits: new Set(), radius: profile.radius[mode] };
       shot.target = nextChainTarget(shot);
       if (!shot.target) return false;
       shot.angle = Math.atan2(shot.target.y - y, shot.target.x - x);
       game.shots.push(shot);
     } else if (pattern === 'stigma') {
-      const radius = (enhanced ? 105 : 61) + size * 8;
+      const radius = profile.radius[mode] + size * profile.growth;
       const center = { x: random(radius, width - radius), y: random(radius, height - radius) };
-      addEffect(attack, 'stigma', enhanced ? 2.25 : 1.5, { ...center, radius, attack, nextPulse: 0 });
+      addEffect(attack, 'stigma', profile.life[mode], { ...center, radius, attack, nextPulse: 0 });
     } else if (pattern === 'punish') {
       const target = strongestOnScreen();
       if (!target) return false;
-      const count = enhanced ? 7 + size * 2 : 1 + size;
-      const back = Math.min(width - 4, target.x + target.radius + 72);
+      const count = profile.count[mode] + size * profile.growth[mode];
+      const back = Math.min(width - 4, target.x + target.radius + profile.spawnOffset);
       for (let i = 0; i < count; i += 1) {
-        const shotY = clamp(target.y + (i - (count - 1) / 2) * (enhanced ? 19 : 13), 5, height - 5);
+        const shotY = clamp(target.y + (i - (count - 1) / 2) * profile.spacing[mode], 5, height - 5);
         const angle = Math.atan2(target.y - shotY, target.x - back);
-        game.shots.push({ ...attack, x: back, y: shotY, angle, life: 1.1, damage: attack.damage * (enhanced ? .46 : .89) });
+        game.shots.push({ ...attack, x: back, y: shotY, angle, life: profile.life, damage: attack.damage * profile.damageScale[mode] });
         addEffect(attack, 'portal', .23, { x: back, y: shotY, radius: enhanced ? 12 : 8 });
       }
     } else if (pattern === 'sword') {
       const angle = Math.PI / 6;
       const [from, to] = index === 0 ? [4 * angle, -angle] : enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle];
-      const radius = (index === 1 && enhanced ? 116 : 70) + size * 8;
-      strikeArc(attack, { x, y }, radius, from, to, enhanced ? 29 : 22, true);
-      if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, source: attack.source, multiplier: attack.multiplier, secondary: attack.secondary, index: 1, time: .19, enhanced: false });
-      if (index === 1 && enhanced) game.player.mirroredFor = .24;
+      const radius = (index === 1 && enhanced ? profile.enhancedSecondRadius : profile.radius) + size * profile.growth;
+      strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode], true);
+      if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, source: attack.source, multiplier: attack.multiplier, secondary: attack.secondary, index: 1, time: profile.secondDelay, enhanced: false });
+      if (index === 1 && enhanced) game.player.mirroredFor = profile.rollBackTime;
     }
   }
 
@@ -866,10 +909,10 @@
       }
       const { spec } = weapon.normalSource;
       const index = (spec.burst || 1) - weapon.burstLeft;
-      fireVolley(weapon, main ? 1 : Math.min(1, .5 + abilityEffect('subPower') / 100), false, index, weapon.normalSource);
+      fireVolley(weapon, main ? 1 : Math.min(1, weaponTuning.subPower + abilityEffect('subPower') / 100), false, index, weapon.normalSource);
       if (game.transition) return;
       weapon.burstLeft -= 1;
-      weapon.fire += (weapon.burstLeft > 0 ? .085 : spec.interval) * timingScale(weapon);
+      weapon.fire += (weapon.burstLeft > 0 ? weaponTuning.burstInterval : spec.interval) * timingScale(weapon);
     }
     if (normal > 0 && game.main.cooldown === 0 && (!game.practice || game.lesson === 2)) {
       activateEnhanced([game.main]);
@@ -930,10 +973,10 @@
     game.rage = Math.max(0, game.rage - dt);
     if (!game.abilities.has('autoSp')) return;
     game.autoSp += dt;
-    const interval = 6 + abilityEffect('autoSp');
+    const interval = abilityTuning.autoSpBaseInterval + abilityEffect('autoSp');
     if (game.autoSp >= interval) {
       game.autoSp -= interval;
-      gainSp(1);
+      gainSp(abilityTuning.autoSpAmount);
     }
   }
 
@@ -942,18 +985,18 @@
     const available = game.practice ? formations.slice(0, 1) : game.phase === 1 && game.wave < 2 ? formations.slice(0, 2) :
       formations.filter((formation) => formation.sector <= zone);
     const front = available.filter((formation) => formation.sector === zone);
-    const pool = zone > 0 && Math.random() < .66 ? front : available;
+    const pool = zone > 0 && Math.random() < enemyTuning.lateFormationChance ? front : available;
     const formation = pool[Math.floor(Math.random() * pool.length)];
     game.queue = formation.entries.map(([type, lane, delay, side = 'right']) => ({ type, lane, delay, side, rank: enemyRank(zone) }));
-    game.nextWave = game.time + (game.practice ? 4.1 : formation.duration + random(-.2, .35) - ((game.phase - 1) % phasesPerSector) * .10);
+    game.nextWave = game.time + (game.practice ? 4.1 : formation.duration + random(...enemyTuning.waveJitter) - ((game.phase - 1) % phasesPerSector) * enemyTuning.intraSectorWaveStep);
     game.wave += 1;
   }
 
   function enemyRank(zone) {
-    if (game.practice || game.phase < 3) return 0;
+    if (game.practice || game.phase < enemyTuning.rankStartPhase) return 0;
     const roll = Math.random();
-    if (zone === 2 && roll < .24) return 2;
-    return roll < [0.16, .34, .68][zone] ? 1 : 0;
+    if (zone === 2 && roll < enemyTuning.rankTwoChance) return 2;
+    return roll < enemyTuning.rankOneCutoff[zone] ? 1 : 0;
   }
 
   function spawn({ type, lane, side, rank }) {
@@ -966,12 +1009,12 @@
   }
 
   function addEnemy(type, rank, x, y, dx, dy, fragment = false) {
-    const enemy = { ...foeVariants[type][rank], type, rank, x, y, dx, dy, age: 0, fire: 1.4, drift: random(0, Math.PI * 2), stepIn: 0 };
+    const enemy = { ...foeVariants[type][rank], type, rank, x, y, dx, dy, age: 0, fire: enemyTuning.firstFireDelay, drift: random(0, Math.PI * 2), stepIn: 0 };
     if (fragment) {
-      enemy.hp *= .45;
-      enemy.radius = 9;
-      enemy.speed *= 1.45;
-      enemy.contact *= .65;
+      enemy.hp *= enemyTuning.fragmentHp;
+      enemy.radius = enemyTuning.fragmentRadius;
+      enemy.speed *= enemyTuning.fragmentSpeed;
+      enemy.contact *= enemyTuning.fragmentContact;
       enemy.fragment = true;
     }
     game.enemies.push(enemy);
@@ -981,7 +1024,7 @@
   function moveEnemy(enemy, dt) {
     const step = enemy.speed * dt;
     if (enemy.type === 'wave') {
-      const sway = Math.cos(enemy.age * 4 + enemy.drift) * 176 * dt;
+      const sway = Math.cos(enemy.age * enemyTuning.waveFrequency + enemy.drift) * enemyTuning.waveAmplitude * enemyTuning.waveFrequency * dt;
       enemy.x -= enemy.dy * sway;
       enemy.y += enemy.dx * sway;
     }
@@ -995,11 +1038,11 @@
       if (enemy.rush) {
         enemy.x += Math.cos(enemy.rushAngle) * enemy.rushSpeed * dt;
         enemy.y += Math.sin(enemy.rushAngle) * enemy.rushSpeed * dt;
-      } else if (enemy.stepIn < 120) {
+      } else if (enemy.stepIn < enemyTuning.chargeApproach) {
         moveEnemy(enemy, dt);
       } else {
         if (enemy.warning == null) {
-          enemy.warning = .66;
+          enemy.warning = enemyTuning.chargeWarning;
           enemy.rushAngle = Math.atan2(game.player.y - enemy.y, game.player.x - enemy.x);
         }
         enemy.warning -= dt;
@@ -1007,14 +1050,15 @@
       }
       return;
     }
-    if (!enemy.firePeriod || enemy.stepIn < 185 || enemy.age > 8.6) {
+    if (!enemy.firePeriod || enemy.stepIn < enemyTuning.fireApproach || enemy.age > enemyTuning.fireUntil) {
       moveEnemy(enemy, dt);
       return;
     }
     enemy.fire -= dt;
     if (enemy.fire <= 0) {
       const fan = enemy.type === 'fan';
-      aimedSalvo(enemy, fan ? 195 : 215, 12 + enemy.rank * 3, fan ? 2 + enemy.rank : 0, .18);
+      aimedSalvo(enemy, enemyTuning.shotSpeed[enemy.type], enemyTuning.shotDamage + enemy.rank * enemyTuning.shotDamageStep,
+        fan ? enemyTuning.fanBaseSpread + enemy.rank : 0, enemyTuning.fanSpacing);
       enemy.fire += enemy.firePeriod;
     }
   }
@@ -1051,7 +1095,7 @@
   function updatePlayer(dt) {
     const p = game.player;
     movePlayer(dt);
-    if (p.dodge > 0 && p.dodge <= dt && game.abilities.has('zanshin')) game.zanshin = abilityBuffTime;
+    if (p.dodge > 0 && p.dodge <= dt && game.abilities.has('zanshin')) game.zanshin = abilityTuning.buffTime;
     p.dodge = Math.max(0, p.dodge - dt);
     p.immunity = Math.max(0, p.immunity - dt);
     p.mirroredFor = Math.max(0, p.mirroredFor - dt);
@@ -1061,7 +1105,7 @@
   function damagePlayer(amount) {
     const p = game.player;
     if (game.practice || p.immunity > 0 || p.dodge > 0) return false;
-    const damage = Math.min(p.hp, amount * (game.barrier ? .9 : 1));
+    const damage = Math.min(p.hp, amount * (game.barrier ? 1 - barrierReduction : 1));
     p.hp -= damage;
     game.stats.hitCount += 1;
     game.stats.damageTaken += damage;
@@ -1070,7 +1114,7 @@
     sound('hit');
     p.immunity = tuning.hitImmunity + abilityEffect('immunity');
     game.ecstasy += abilityEffect('ecstasy');
-    if (game.abilities.has('rage')) game.rage = abilityBuffTime;
+    if (game.abilities.has('rage')) game.rage = abilityTuning.buffTime;
     burst(p.x, p.y, '#ff9585', 16);
     return true;
   }
@@ -1102,19 +1146,19 @@
       if (enemy.type === 'boss') {
         updateBoss(enemy, dt);
       } else if (enemy.type === 'turret') {
-        enemy.x = enemy.boss.x - 28;
+        enemy.x = enemy.boss.x - bossTuning.fortress.turretX;
         enemy.y = enemy.boss.y + enemy.offset;
       } else {
         updateFoe(enemy, dt);
       }
-      if (hitsEnemy(game.player, enemy, 10)) damagePlayer(enemy.contact);
+      if (hitsEnemy(game.player, enemy, tuning.contactRadius)) damagePlayer(enemy.contact);
     }
     game.enemies = game.enemies.filter((enemy) => enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50));
 
     for (const hazard of game.hazards) {
       hazard.x += hazard.vx * dt;
       hazard.y += hazard.vy * dt;
-      if (distance(game.player, hazard) >= 15) continue;
+      if (distance(game.player, hazard) >= tuning.hazardRadius) continue;
       if (game.player.dodge > 0 && !hazard.grazed) {
         hazard.grazed = true;
         game.grazes += 1;
@@ -1141,44 +1185,51 @@
   }
 
   function deployedParts(boss) {
-    const reach = 40 + (34 + boss.tier * 18) * (.5 + Math.sin(boss.age * (1 + boss.tier * .2)) * .5);
-    return Array.from({ length: 3 + boss.tier }, (_, index) => {
-      const angle = boss.age * (.65 + boss.tier * .16) + index * Math.PI * 2 / (3 + boss.tier);
+    const { tier, age } = boss;
+    const profile = bossTuning.prism;
+    const reach = profile.distanceBase + (profile.distanceSwing + tier * profile.distanceGrowth) *
+      (.5 + Math.sin(age * (profile.pulseRate + tier * profile.pulseGrowth)) * .5);
+    const parts = profile.initialParts + tier;
+    return Array.from({ length: parts }, (_, index) => {
+      const angle = age * (profile.spinRate + tier * profile.spinGrowth) + index * Math.PI * 2 / parts;
       return { x: boss.x + reach * Math.cos(angle), y: boss.y + reach * Math.sin(angle), angle };
     });
   }
 
   function hitsEnemy(point, enemy, radius) {
     if (distance(point, enemy) < enemy.radius + radius) return true;
-    return enemy.kind === 'prism' && enemy.parts.some((part) => distance(point, part) < 14 + radius);
+    return enemy.kind === 'prism' && enemy.parts.some((part) => distance(point, part) < bossTuning.prism.partRadius + radius);
   }
 
   function updateBoss(boss, dt) {
     const { tier } = boss;
-    boss.x = Math.max(width * .81, boss.x - dt * 180);
-    const amplitude = boss.kind === 'fortress' ? 54 : 70 + tier * 16;
-    boss.y = height / 2 + Math.sin(boss.age * (boss.kind === 'fortress' ? .76 : 1.25)) * amplitude;
+    boss.x = Math.max(width * bossTuning.anchor, boss.x - dt * bossTuning.arrivalSpeed);
+    const movement = boss.kind === 'fortress' ? 'fortress' : 'other';
+    const amplitude = bossTuning.amplitude[movement] + (movement === 'other' ? tier * bossTuning.amplitude.perTier : 0);
+    boss.y = height / 2 + Math.sin(boss.age * bossTuning.frequency[movement]) * amplitude;
     if (boss.kind === 'prism') boss.parts = deployedParts(boss);
     boss.fire -= dt;
     if (boss.fire > 0) return;
     const speed = boss.shotSpeed[tier];
+    const profile = bossTuning[boss.kind];
     if (boss.kind === 'fortress') {
-      aimedSalvo(boss, speed * .8, 17, 2 + tier, .19);
+      aimedSalvo(boss, speed * profile.aimRate, profile.aimDamage, profile.aimSpread + tier, profile.aimSpacing);
       for (const turret of game.enemies) {
         if (turret.type !== 'turret' || turret.hp <= 0) continue;
-        aimedSalvo(turret, speed * 1.13, 13, tier === 0 ? 0 : 1, .1);
+        aimedSalvo(turret, speed * profile.turretRate, profile.turretDamage, tier === 0 ? 0 : 1, profile.turretSpacing);
       }
     } else if (boss.kind === 'prism') {
       if (boss.salvo % 2 === 1) {
-        for (const part of boss.parts) aimedSalvo(part, speed, 14, tier === 2 ? 1 : 0, .12);
-        if (tier > 0) ringSalvo(boss, speed * .7, 13, 12 + tier * 4, boss.salvo * .21);
+        for (const part of boss.parts) aimedSalvo(part, speed, profile.aimDamage, tier === 2 ? 1 : 0, profile.aimSpacing);
+        if (tier > 0) ringSalvo(boss, speed * profile.addedRingRate, profile.addedRingDamage,
+          profile.addedRingCount + tier * profile.addedRingGrowth, boss.salvo * profile.addedRingTurn);
       } else {
-        ringSalvo(boss, speed * .86, 15, 12 + tier * 6, boss.salvo * .23);
+        ringSalvo(boss, speed * profile.ringRate, profile.ringDamage, profile.ringCount + tier * profile.ringGrowth, boss.salvo * profile.ringTurn);
       }
     } else if (tier > 0 && boss.salvo % 2 === 1) {
-      ringSalvo(boss, speed * .86, 12, tier === 1 ? 14 : 20, boss.salvo * .17);
+      ringSalvo(boss, speed * profile.ringRate, profile.ringDamage, profile.ringCount[tier - 1], boss.salvo * profile.ringTurn);
     } else {
-      aimedSalvo(boss, speed, 14, 2 + tier, .14);
+      aimedSalvo(boss, speed, profile.aimDamage, profile.aimSpread + tier, profile.aimSpacing);
     }
     boss.salvo += 1;
     boss.fire += boss.period[tier];
@@ -1186,11 +1237,11 @@
 
   function updateBossArmor(boss) {
     const ratio = boss.hp / boss.maxHp;
-    const tier = ratio > .66 ? 0 : ratio > .33 ? 1 : 2;
+    const tier = bossTuning.tierRatios.filter((threshold) => ratio <= threshold).length;
     while (boss.tier < tier) {
       boss.tier += 1;
       burst(boss.x, boss.y, boss.color, 48);
-      dropCoins(boss, [3, 3, 5, 5], 42);
+      dropCoins(boss, economyTuning.partDrops, 42);
     }
   }
 
@@ -1200,7 +1251,7 @@
 
   function nearestEnemy(shot) {
     let best;
-    let range = 300;
+    let range = weaponTuning.homingRange;
     for (const enemy of game.enemies) {
       const separation = distance(shot, enemy);
       if (enemy.hp <= 0 || separation >= range) continue;
@@ -1248,14 +1299,15 @@
     const origin = { x: shot.x, y: shot.y };
     const gap = distance(shot, target);
     if (gap) shot.angle = Math.atan2(target.y - shot.y, target.x - shot.x);
-    const step = Math.min(gap, (shot.enhanced ? 940 : 780) * dt);
+    const step = Math.min(gap, weaponTuning.chain.speed[Number(shot.enhanced)] * dt);
     const fraction = gap ? step / gap : 1;
     shot.x += (target.x - shot.x) * fraction;
     shot.y += (target.y - shot.y) * fraction;
     if (shot.enhanced) {
       damageArea(shot, (enemy) => {
         if (enemy === target || shot.hits.has(enemy)) return false;
-        if (!onPath(enemy, origin, shot, enemy.radius + shot.radius) && !enemy.parts?.some((part) => onPath(part, origin, shot, 14 + shot.radius))) return false;
+        if (!onPath(enemy, origin, shot, enemy.radius + shot.radius) &&
+          !enemy.parts?.some((part) => onPath(part, origin, shot, bossTuning.prism.partRadius + shot.radius))) return false;
         shot.hits.add(enemy);
         return true;
       });
@@ -1279,14 +1331,14 @@
           if (enemy.type === 'boss' || enemy.type === 'turret') continue;
           const gap = distance(enemy, zone);
           if (gap <= 1 || gap > radius) continue;
-          const pull = Math.min(gap, dt * 105) / gap;
+          const pull = Math.min(gap, dt * weaponTuning.stigma.pullSpeed) / gap;
           enemy.x += (zone.x - enemy.x) * pull;
           enemy.y += (zone.y - enemy.y) * pull;
         }
       }
       zone.nextPulse -= dt;
       if (zone.nextPulse > 0) continue;
-      zone.nextPulse += .3;
+      zone.nextPulse += weaponTuning.stigma.pulseInterval;
       damageArea(attack, (enemy) => hitsEnemy(zone, enemy, radius));
       if (game.transition) return;
     }
@@ -1297,7 +1349,7 @@
     if (enemy.type === 'boss') {
       enterTransition('boss-defeat');
       prepareBossDefeat(enemy);
-      dropCoins(enemy, [2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 5, 10].map((value) => value + sector()), 72);
+      dropCoins(enemy, economyTuning.bossDrops.map((value) => value + sector()), 72);
       for (const part of game.enemies) {
         if (part.type !== 'turret' || part.hp === 0) continue;
         part.hp = 0;
@@ -1306,12 +1358,13 @@
       return;
     }
     burst(enemy.x, enemy.y, enemy.color, 20);
-    if (enemy.type === 'turret') dropCoins(enemy, [3, 3, 5, 5], 32);
-    else if (enemy.fragment) dropCoins(enemy, [1, 1], 8);
-    else dropCoins(enemy, [1 + (enemy.rank ?? 0), enemy.type === 'gun' || enemy.type === 'heavy' ? 5 : 2], 16);
+    if (enemy.type === 'turret') dropCoins(enemy, economyTuning.partDrops, 32);
+    else if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
+    else dropCoins(enemy, [economyTuning.normalDrop + (enemy.rank ?? 0),
+      enemy.type === 'gun' || enemy.type === 'heavy' ? economyTuning.gunHeavyDrop : economyTuning.commonDrop], 16);
     if (enemy.type === 'splitter' && inside(enemy, 0)) {
       for (let i = 0; i < enemy.split; i += 1) {
-        const offset = (i - (enemy.split - 1) / 2) * 24;
+        const offset = (i - (enemy.split - 1) / 2) * enemyTuning.fragmentSpacing;
         addEnemy('straight', 0, enemy.x - enemy.dy * offset, enemy.y + enemy.dx * offset, enemy.dx, enemy.dy, true);
       }
     }
@@ -1343,13 +1396,13 @@
         if (target) {
           const toward = Math.atan2(target.y - shot.y, target.x - shot.x) - shot.angle;
           const turn = Math.atan2(Math.sin(toward), Math.cos(toward));
-          shot.angle += clamp(turn, -8 * dt, 8 * dt);
+          shot.angle += clamp(turn, -weaponTuning.homingTurn * dt, weaponTuning.homingTurn * dt);
         }
       }
-      shot.x += Math.cos(shot.angle) * 540 * dt;
-      shot.y += Math.sin(shot.angle) * 540 * dt;
+      shot.x += Math.cos(shot.angle) * weaponTuning.projectileSpeed * dt;
+      shot.y += Math.sin(shot.angle) * weaponTuning.projectileSpeed * dt;
       shot.life -= dt;
-      const hit = game.enemies.find((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, 4));
+      const hit = game.enemies.find((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, weaponTuning.projectileRadius));
       if (!hit) continue;
       damageEnemy(hit, shot.damage, shot.weapon);
       shot.life = 0;
@@ -1361,25 +1414,26 @@
 
   function updateBeam(shot, dt) {
     const laser = shot.kind === 'laser';
-    shot.x += (laser ? 920 : 570) * dt;
+    shot.x += weaponTuning[shot.kind].speed * dt;
     shot.life -= dt;
     if (laser) {
       const start = Math.max(shot.origin, shot.x - shot.length);
       damageArea(shot, (enemy) => {
         if (shot.hits.has(enemy)) return false;
         const intersect = (target, pad) => Math.hypot(clamp(target.x, start, shot.x) - target.x, shot.y - target.y) < shot.radius + pad;
-        if (!intersect(enemy, enemy.radius) && !enemy.parts?.some((part) => intersect(part, 14))) return false;
+        if (!intersect(enemy, enemy.radius) && !enemy.parts?.some((part) => intersect(part, bossTuning.prism.partRadius))) return false;
         shot.hits.add(enemy);
         return true;
       });
       return;
     }
-    const hit = game.enemies.some((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, 5));
+    const profile = weaponTuning.vertical;
+    const hit = game.enemies.some((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, profile.seedRadius));
     if (!hit && shot.life > 0 && shot.x < width) return;
     const x = Math.min(shot.x, width - 2);
-    const radius = (shot.enhanced ? 55 : 24) + (shot.level - 1) * 6;
+    const radius = profile.radius[Number(shot.enhanced)] + (shot.level - 1) * profile.growth;
     damageArea(shot, (enemy) => Math.abs(enemy.x - x) < radius + enemy.radius ||
-      enemy.parts?.some((part) => Math.abs(part.x - x) < radius + 14));
+      enemy.parts?.some((part) => Math.abs(part.x - x) < radius + bossTuning.prism.partRadius));
     addEffect(shot, 'vertical', .28, { x, radius, height });
     shot.life = 0;
   }
@@ -1403,16 +1457,16 @@
     const p = game.player;
     for (const coin of game.coins) {
       const gap = distance(p, coin);
-      if (gap < 16) {
+      if (gap < economyTuning.pickupRadius) {
         awardCredit(coin.value);
         coin.collected = true;
         burst(coin.x, coin.y, '#f7ca79', 5);
-      } else if (gap < tuning.magnet || game.abilities.has('magnet') || collectAll) {
-        const step = Math.min(gap, (collectAll ? 865 : 320) * dt) / gap;
+      } else if (gap < economyTuning.magnet || game.abilities.has('magnet') || collectAll) {
+        const step = Math.min(gap, (collectAll ? economyTuning.clearPickupSpeed : economyTuning.pickupSpeed) * dt) / gap;
         coin.x += (p.x - coin.x) * step;
         coin.y += (p.y - coin.y) * step;
       } else {
-        coin.x -= 96 * dt;
+        coin.x -= economyTuning.driftSpeed * dt;
       }
     }
     game.coins = game.coins.filter((coin) => {
@@ -1505,7 +1559,7 @@
       const active = time > 0;
       slot.classList.toggle('boosting', active);
       meter.hidden = !active;
-      meter.style.transform = `scaleX(${time / abilityBuffTime})`;
+      meter.style.transform = `scaleX(${time / abilityTuning.buffTime})`;
       detail.textContent = id === 'ecstasy' ? `+${game.ecstasy}%` : '';
     }
     get('buff').hidden = !game.barrier;
@@ -1602,7 +1656,7 @@
     const timed = !game.practice && !isBossPhase();
     const phaseTime = phaseDurations[sector()];
     const stepEnd = game.time + dt;
-    game.time = timed ? Math.min(phaseTime, game.time + dt) : game.time + dt;
+    game.time = timed ? Math.min(phaseTime, stepEnd) : stepEnd;
     if (timed && game.time === phaseTime) {
       if (game.finishing === null) {
         game.finishing = Math.max(0, stepEnd - phaseTime);
@@ -1675,9 +1729,9 @@
     if (kind === 'warning') {
       const boss = game.boss;
       const progress = transitionProgress();
-      boss.x = width + 100 - (width + 100 - width * .81) * (1 - (1 - progress) ** 2);
+      boss.x = width + 100 - (width + 100 - width * bossTuning.anchor) * (1 - (1 - progress) ** 2);
       if (boss.kind === 'prism') boss.parts = deployedParts(boss);
-      for (const part of game.enemies) if (part.type === 'turret') part.x = boss.x - 28;
+      for (const part of game.enemies) if (part.type === 'turret') part.x = boss.x - bossTuning.fortress.turretX;
     } else if (kind === 'boss-defeat') {
       const events = transition.defeat.events;
       while (events.length && transition.time >= events[0].at) {
@@ -1743,7 +1797,11 @@
   }
 
   function price(item) {
-    return item.price + itemLevel(item) * Math.ceil(item.price / 3);
+    return priceAtLevel(item, itemLevel(item));
+  }
+
+  function priceAtLevel(item, level) {
+    return item.price + level * Math.ceil(item.price / economyTuning.priceStepDivisor);
   }
 
   function eligible(item) {
@@ -1773,7 +1831,7 @@
   }
 
   function openShop() {
-    game.shop = { rollPrice: 4, rerolls: 0, stock: [], purchased: new Set(), selection: null, demoStarted: 0 };
+    game.shop = { rollPrice: economyTuning.rerollStart, rerolls: 0, stock: [], purchased: new Set(), selection: null, demoStarted: 0 };
     rollStock();
     get('mode').textContent = `PHASE ${phaseLabel()} / CLEAR`;
     get('pause').hidden = true;
@@ -1887,7 +1945,7 @@
   function effectDetails(item, level, showNext) {
     const values = {
       hp: [maxHp() - level * item.step, ''], damage: [0, '%'], dodge: [1, '回分'], sub: [0, '枠'],
-      maxHp: [maxHp() - level * item.step, ''], dash: [100, '%'], subPower: [50, '%'],
+      maxHp: [maxHp() - level * item.step, ''], dash: [100, '%'], subPower: [weaponTuning.subPower * 100, '%'],
       subCt: [100, '%'], standbyCt: [100, '%'], dodgeCt: [100, '%'], credit: [100, '%'],
       dodgeTime: [tuning.dodgeTime, '秒'], immunity: [tuning.hitImmunity, '秒'],
       resonance: [0, '%'],
@@ -1895,7 +1953,7 @@
     };
     let effect = ['効果', item.text];
     if (item.id === 'autoSp') {
-      const interval = (lv) => lv === 0 ? 'なし' : `${6 + lv * item.step}秒`;
+      const interval = (lv) => lv === 0 ? 'なし' : `${abilityTuning.autoSpBaseInterval + lv * item.step}秒`;
       effect = [item.text, beforeAfter(interval, level, showNext)];
     } else if (values[item.id]) {
       const [base, suffix] = values[item.id];
@@ -1904,7 +1962,7 @@
       effect = [item.text, beforeAfter(format, level, showNext)];
     }
     const rows = [effect, ...(item.detail ?? [])];
-    if (item.id === 'zanshin' || item.id === 'rage') rows.push(['持続', `${abilityBuffTime}秒。再発動で残り時間を更新`]);
+    if (item.id === 'zanshin' || item.id === 'rage') rows.push(['持続', `${abilityTuning.buffTime}秒。再発動で残り時間を更新`]);
     return rows;
   }
 
@@ -1977,7 +2035,7 @@
       } else if (item.type === 'ability') {
         game.abilities.set(item.id, itemLevel(item) + 1);
       } else if (item.id === 'heal') {
-        healPlayer(maxHp() * .15);
+        healPlayer(maxHp() * item.fraction);
       } else {
         game.barrier = true;
       }
@@ -2633,8 +2691,7 @@
     }
     const bought = t % 2.4 >= .95;
     const current = step - 1 + Number(bought);
-    const basePrice = offers.find(({ id }) => id === 'rapid').price;
-    const demoPrice = basePrice + (step - 1) * Math.ceil(basePrice / 3);
+    const demoPrice = priceAtLevel(offers.find(({ id }) => id === 'rapid'), step - 1);
     demoFrame(target, 30, 94, 223, 123, !bought);
     demoLabel(target, '速射砲', 48, 130, 23);
     demoLabel(target, bought ? '購入済み' : `◇ ${demoPrice}`, 48, 184, 21, '#f7ca79');
@@ -2701,7 +2758,7 @@
     spendCredit(game.shop.rollPrice);
     game.stats.rerolls += 1;
     game.shop.rerolls += 1;
-    game.shop.rollPrice += 3;
+    game.shop.rollPrice += economyTuning.rerollStep;
     if (game.shop.selection?.type === 'stock' && !game.shop.stock[game.shop.selection.index].sold) game.shop.selection = null;
     rollStock();
     get('shop-status').textContent = '未購入の商品を再抽選しました。';

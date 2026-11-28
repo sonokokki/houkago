@@ -467,7 +467,7 @@
   const weapons = [
     { id: 'rapid', price: 11, name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
     { id: 'spread', price: 13, name: '拡散砲', text: '前方に扇状の散弾', specialText: '角度をずらしながら全周に3斉射', color: '#f7b795', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: weaponVisuals.spread.volleys, delay: weaponVisuals.spread.interval, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
-    { id: 'homing', price: 15, name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', pattern: [-.12, .12], interval: .36, damage: 11, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
+    { id: 'homing', price: 15, name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', pattern: [-.12, .12], interval: .8, damage: 8, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
     { id: 'slash', price: 17, name: 'とおり雨', text: '前方に「つ」形の斬撃を出す', specialText: '大きな斬撃が手前から奥へ走る', color: '#9ee2ff', attack: 'slash', interval: .62, damage: 38, ct: 7, special: { volleys: 4, delay: .12 } },
     { id: 'blast', price: 11, name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
     { id: 'vertical', price: 13, name: '青の狭間', text: '前方を照準し、縦に貫く光柱を出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },

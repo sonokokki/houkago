@@ -52,10 +52,15 @@
   #sp-value { flex: none; width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
   #sp { outline: 2px solid rgb(153 220 255 / var(--feedback, 0)); }
   #credit { outline: 1.5px solid rgb(229 194 119 / var(--feedback, 0)); outline-offset: 2px; }
-  .skill-icon { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid transparent; color: #a69bb5; }
-  .skill-icon.ready { color: #e8deff; }
+  .skill-icon { display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; flex: none;
+    width: 34px; height: 34px; border: 1px solid transparent; }
+  .skill-icon svg, #result-skills svg { width: 19px; height: 19px; display: block; }
+  .skill-icon:not(.ready) svg { opacity: .25; }
+  .skill-icon:not(.ready) small { opacity: .4; }
   .skill-icon.selected { border-color: #c7b4ff; }
-  .skill-icon small { font-size: 10px; }
+  .skill-icon small { font: 10px/1 ui-monospace, monospace; }
+  #skill-icons { display: inline-flex; gap: 4px; }
+  .result-skill { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 10px; }
   .skill-icon, .ability-slot { position: relative; }
   .skill-icon.boosting, .ability-slot.boosting { border-color: #c7b4ff; box-shadow: inset 0 0 12px #b596ff3b; color: #e5d6ff; }
   .skill-icon i, .ability-slot i { position: absolute; inset: auto 2px 0; height: 2px; background: #c2a3ff; transform-origin: left; }
@@ -281,7 +286,6 @@
     position: fixed; right: var(--phone-right); bottom: var(--phone-bottom);
     width: clamp(120px, 24%, 168px); z-index: 3; pointer-events: none;
     background: none; border: 0; padding: 0;
-    --dodge-size: min(11.82cqw, calc(var(--phone-height) * .26));
   }
   :root[data-display="mobile"] .mobile-battle #battle-credit {
     position: fixed; top: calc(var(--phone-top) + 2px); right: calc(var(--phone-right) + 94px); text-align: right;
@@ -289,11 +293,15 @@
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit > .label { display: none; }
   :root[data-display="mobile"] .mobile-battle #weapon-hud { position: relative; margin-top: 3px; }
   :root[data-display="mobile"] .mobile-battle #weapon-name {
-    position: absolute; right: calc(var(--dodge-size) + 7px); bottom: 0; width: max-content; max-width: 24cqw;
-    margin: 0; text-align: right; background: #0b131caf;
+    position: absolute; right: calc(100% + 7px); bottom: 0; width: max-content; max-width: 24cqw; margin: 0; background: #0b131caf;
   }
   :root[data-display="mobile"] .mobile-battle .slot { height: clamp(26px, calc(var(--phone-height) * .12), 38px); }
-  :root[data-display="mobile"] #play.mobile-battle[data-view="play"] .skill-icon { min-height: clamp(24px, calc(var(--phone-height) * .1), 30px); }
+  :root[data-display="mobile"] #play.mobile-battle[data-view="play"] #skill-icons {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  :root[data-display="mobile"] #play.mobile-battle[data-view="play"] .skill-icon {
+    width: 100%; height: auto; min-height: 30px; max-height: calc(var(--phone-height) * .16); aspect-ratio: 36 / 34;
+  }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #extras { display: none; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #mobile-buffs {
     display: block; position: absolute; z-index: 1; top: 35px; left: 8px; color: #f0ce83; font-size: 11px; pointer-events: none;
@@ -303,7 +311,7 @@
   :root[data-display="mobile"] #play[data-view="play"] :is(.weapon-slot, .skill-icon, #pause, #touch-dodge) {
     touch-action: none; user-select: none; background: rgb(24 38 49 / 70%);
   }
-  :root[data-display="mobile"] #play[data-view="play"] .skill-icon { min-width: 35px; min-height: 30px; justify-content: center; }
+  :root[data-display="mobile"] #play[data-view="play"] .skill-icon { width: 36px; min-height: 30px; }
   :root[data-display="mobile"] .slots { gap: 3px; margin: 3px 0; }
   :root[data-display="mobile"] .slot { height: 38px; padding: 3px; }
   :root[data-display="mobile"] .slot .weapon-icon { width: 18px; height: 18px; }
@@ -327,10 +335,10 @@
   .touch-stick i { width: 32px; height: 32px; border-radius: 50%; background: #526b80; transform: translate(var(--axis-x, 0px), var(--axis-y, 0px)); }
   #touch-zone[data-floating]:not([data-active]) .touch-stick { opacity: .45; }
   :root[data-display="mobile"] #play[data-view="play"] #touch-dodge {
-    display: block; border-radius: 50%; width: min(11.82cqw, calc(var(--phone-height) * .26)); aspect-ratio: 1;
+    display: block; border-radius: 8px; width: min(26cqw, 116px); aspect-ratio: 116 / 46;
     padding: 0; pointer-events: auto;
   }
-  :root[data-display="mobile"] .mobile-battle #weapon-hud #touch-dodge { width: var(--dodge-size); }
+  :root[data-display="mobile"] .mobile-battle #weapon-hud #touch-dodge { width: 100%; max-height: calc(var(--phone-height) * .25); }
   :root[data-display="mobile"] #weapon-hud:has(#touch-dodge:not([hidden])) #slots { margin-block-end: 1.14cqw; }
   :root[data-display="mobile"] #weapon-hud #touch-dodge { margin-inline-start: auto; }
   :root[data-display="mobile"] .guide-layout #touch-dodge { position: absolute; right: 7px; bottom: 8px; z-index: 2; }
@@ -517,7 +525,7 @@
         <dt>被ダメージ</dt><dd id="result-damageTaken"></dd><dt>HP回復量</dt><dd id="result-healed"></dd>
       </dl></div>
       <div class="result-card"><span class="label">DODGE / SP</span><dl>
-        <dt>回避使用</dt><dd id="result-dodges"></dd><dt>回避した敵弾</dt><dd id="result-grazes"></dd>
+        <dt>回避使用</dt><dd id="result-dodges"></dd><dt>回避した対象</dt><dd id="result-grazes"></dd>
         <dt>獲得SP</dt><dd id="result-sp"></dd><dt>武器切替</dt><dd id="result-switches"></dd>
       </dl></div>
       <div class="result-card"><span class="label">CREDIT</span><dl>
@@ -556,7 +564,7 @@
 
   // 調整値を変更したら docs/balance_design.md も更新する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 3, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
-  const specialTuning = { maxSp: 100, grazeSp: 5, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
+  const specialTuning = { maxSp: 100, grazeSp: 1, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
   const shakeTuning = {
     levels: { off: 0, weak: .5, standard: 1, strong: 1.5 },
     caps: { combat: 12, defeat: 24 },
@@ -678,18 +686,28 @@
     },
   };
   const skills = [
-    { icon: '＋', name: 'HP回復', cost: 15 },
-    { icon: '◉', name: '衝撃波', cost: 15 },
-    { icon: 'ϟ', name: 'CT加速', cost: 25 },
+    { id: 'shock', name: '衝撃波', cost: 10, icon: '<g fill="none" stroke="#82dcff" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></g>' },
+    { id: 'heal', name: 'HP回復', cost: 15, icon: '<path fill="#ef8294" d="M12 21 3 12C-2 6 6 1 12 7c6-6 14-1 9 5Z"/><path d="M12 9v7m-3.5-3.5h7" fill="none" stroke="#9df3ab" stroke-width="2"/>' },
+    { id: 'boost', name: 'CT加速', cost: 25, icon: '<g fill="#f2cb72"><path d="m13 5-6 8h5l-1 6 6-8h-5Z"/><path d="M22 8v5h-5l1.9-1.9a7.5 7.5 0 1 0-2.1 6.1l1.4 1.4A9.5 9.5 0 1 1 20.6 9Z"/></g>' },
   ];
-  const skillIcons = skills.map(({ icon, name, cost }) => {
+
+  function skillIcon(skill) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = skill.icon;
+    return svg;
+  }
+
+  const skillIcons = skills.map((skill) => {
+    const { name, cost } = skill;
     const node = document.createElement('span');
     const number = document.createElement('small');
     node.className = 'skill-icon';
     node.setAttribute('role', 'img');
     node.title = `${name} · ${cost} SP`;
     number.textContent = cost;
-    node.append(icon, number);
+    node.append(skillIcon(skill), number);
     get('skill-icons').append(node);
     return node;
   });
@@ -825,7 +843,7 @@
     { title: '回避', keys: 'SPACE', action: '回避して敵弾をすり抜ける',
       paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
     { title: 'SPと特殊スキル', keys: 'SHIFT / ENTER', action: 'スキルを選択 / 発動',
-      paragraphs: ['回避中に敵弾をすり抜けるとSPを獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '＋ HP回復　◉ 衝撃波　ϟ CT加速'] },
+      paragraphs: ['回避中に敵弾や敵などの判定をすり抜けると、対象ごとにSPを1獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '左から衝撃波、HP回復、CT加速です。'] },
     { title: '通貨とショップ',
       paragraphs: ['敵が落とした通貨は、近づくと回収できます。通常戦の終了時には、画面内の残りも自動回収します。', '商品を選んでBUYで購入します。REROLLは未購入の商品を再抽選します。', '常設のHP・DMG・DODGE・SUBは、同じショップで繰り返し購入できます。'] },
     { title: 'ゲームの進行',
@@ -1886,12 +1904,13 @@
 
   function useSkill(i = game.skill) {
     if (!skillReady(i)) return;
-    sound(['heal', 'shock', 'boost'][i]);
-    game.sp -= skills[i].cost;
+    const { id, cost } = skills[i];
+    sound(id);
+    game.sp -= cost;
     game.skillUses[i] += 1;
-    if (i === 0) {
+    if (id === 'heal') {
       healPlayer(maxHp() * specialTuning.healFraction);
-    } else if (i === 1) {
+    } else if (id === 'shock') {
       game.feedback.shock = feedbackTuning.shock;
       startShake('shock');
       for (const hazard of game.hazards) {
@@ -2046,6 +2065,7 @@
     const p = game.player;
     if (p.charge < 1 || p.dodge > 0) return;
     p.grazeSoundPlayed = false;
+    p.grazedTargets = new Set();
     sound('dodge');
     game.stats.dodges += 1;
     p.charge -= 1;
@@ -2053,6 +2073,26 @@
     p.dodgeRolls = dodgeRollCount(game.abilities.get('dodgeTime'));
     p.dodge = p.dodgeDuration;
     burst(p.x, p.y, '#80edd3', 12);
+  }
+
+  function avoidHit(target) {
+    const player = game.player;
+    if (player.dodge <= 0) return false;
+    player.grazedTargets ??= new Set();
+    if (player.grazedTargets.has(target)) return true;
+    player.grazedTargets.add(target);
+    game.grazes += 1;
+    game.feedback.graze = feedbackTuning.graze;
+    if (!player.grazeSoundPlayed) {
+      player.grazeSoundPlayed = true;
+      sound('graze');
+    }
+    gainSp(specialTuning.grazeSp);
+    return true;
+  }
+
+  function contactPlayer(target, damage) {
+    if (!avoidHit(target)) damagePlayer(damage, game.player.x - target.x, game.player.y - target.y);
   }
 
   function dodgeRollCount(level) {
@@ -2072,6 +2112,7 @@
   function updatePlayer(dt) {
     const p = game.player;
     movePlayer(dt);
+    if (p.dodge > 0 && p.dodge <= dt) p.grazedTargets?.clear();
     if (p.dodge > 0 && p.dodge <= dt && game.abilities.has('zanshin')) game.zanshin = abilityTuning.buffTime;
     p.dodge = Math.max(0, p.dodge - dt);
     p.immunity = Math.max(0, p.immunity - dt);
@@ -2136,13 +2177,13 @@
       }
       if (enemy.kind === 'df') {
         if (dfBodyRegions.some((region) => polygonTouches(game.player, enemy, region, tuning.contactRadius))) {
-          damagePlayer(enemy.contact, game.player.x - enemy.x, game.player.y - enemy.y);
-        } else {
-          const part = enemy.armor.find((armor) => polygonTouches(game.player, armor, dfArmorRegion, tuning.contactRadius));
-          if (part) damagePlayer(bossTuning.df.armor.contact, game.player.x - part.x, game.player.y - part.y);
+          contactPlayer(enemy, enemy.contact);
+        }
+        for (const part of enemy.armor) {
+          if (polygonTouches(game.player, part, dfArmorRegion, tuning.contactRadius)) contactPlayer(part, bossTuning.df.armor.contact);
         }
       } else if (enemy.contact > 0 && hitsEnemy(game.player, enemy, tuning.contactRadius)) {
-        damagePlayer(enemy.contact, game.player.x - enemy.x, game.player.y - enemy.y);
+        contactPlayer(enemy, enemy.contact);
       }
     }
     game.enemies = game.enemies.filter((enemy) => {
@@ -2165,16 +2206,7 @@
         }
       }
       if (distance(game.player, hazard) >= tuning.hazardRadius) continue;
-      if (game.player.dodge > 0 && !hazard.grazed) {
-        hazard.grazed = true;
-        game.grazes += 1;
-        game.feedback.graze = feedbackTuning.graze;
-        if (!game.player.grazeSoundPlayed) {
-          game.player.grazeSoundPlayed = true;
-          sound('graze');
-        }
-        gainSp(specialTuning.grazeSp);
-      } else if (damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
+      if (!avoidHit(hazard) && damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
         hazard.spent = true;
       }
     }
@@ -2469,7 +2501,7 @@
       }
       const { origin, x, y } = shape;
       if (segmentDistanceSquared(player, origin.x, origin.y, x, y) < (beam.width / 2 + tuning.hazardRadius) ** 2) {
-        damagePlayer(beam.damage, x - origin.x, y - origin.y);
+        if (!avoidHit(beam)) damagePlayer(beam.damage, x - origin.x, y - origin.y);
       }
     }
   }
@@ -3067,7 +3099,13 @@
       return cell;
     }));
     get('result-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
-    get('result-skills').textContent = skills.map(({ icon }, index) => `${icon} ${game.skillUses[index]}回`).join('　');
+    get('result-skills').replaceChildren(...skills.map((skill, index) => {
+      const item = document.createElement('span');
+      item.className = 'result-skill';
+      item.title = skill.name;
+      item.append(skillIcon(skill), `${game.skillUses[index]}回`);
+      return item;
+    }));
     const totals = { ...game.stats, kills: game.kills, grazes: game.grazes, sp: game.spEarned };
     for (const [id, count] of Object.entries(totals)) get(`result-${id}`).textContent = Math.round(count).toLocaleString('ja-JP');
   }
@@ -5258,7 +5296,7 @@
       { keys: '武器枠', action: '武器を切り替えて状態を確認', paragraphs: lesson.paragraphs },
       { keys: '武器枠', action: 'CTが満タンの武器をタッチ', paragraphs: lesson.paragraphs },
       { keys: '回避', action: '回避を発動', paragraphs: ['回避ボタンをタッチすると、自機が回転して短時間無敵になります。', '左上のリングが満タンになると再び回避できます。敵弾をすり抜けるとSPを獲得します。'] },
-      { keys: 'SPボタン', action: '特殊スキルを発動', paragraphs: ['敵弾を回避するとSPを獲得します。', 'HP回復・衝撃波・CT加速のボタンをタッチすると、必要なSPがある場合に直接発動します。'] },
+      { keys: 'SPボタン', action: '特殊スキルを発動', paragraphs: ['回避中に敵弾や敵などの判定をすり抜けると、対象ごとにSPを1獲得します。', '衝撃波・HP回復・CT加速のアイコンに触れると、必要なSPがある場合に直接発動します。'] },
     ][guidePage];
     const copy = mobileDisplay() && touch ? touch : lesson;
     renderParagraphs(get('practice-text'), copy.paragraphs);

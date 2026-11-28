@@ -569,7 +569,7 @@
         }
       }
     }
-    Object.assign(player, { x: 120, y: height / 2, dodge: 0, charge: dodgeCapacity(), immunity: 0, mirroredFor: 0 });
+    Object.assign(player, { x: 120, y: height / 2, dodge: 0, dodgeDuration: 0, charge: dodgeCapacity(), immunity: 0, mirroredFor: 0 });
     for (const weapon of game.loadout.filter(Boolean)) Object.assign(weapon, { cooldown: 0, fire: 0, burstLeft: 0, normalSource: null });
     if (game.lesson >= 3) game.nextWave = Infinity;
     game.practiceShot = 1.2;
@@ -972,7 +972,8 @@
     if (p.charge < 1 || p.dodge > 0) return;
     game.stats.dodges += 1;
     p.charge -= 1;
-    p.dodge = tuning.dodgeTime + abilityEffect('dodgeTime');
+    p.dodgeDuration = tuning.dodgeTime + abilityEffect('dodgeTime');
+    p.dodge = p.dodgeDuration;
     burst(p.x, p.y, '#80edd3', 12);
   }
 
@@ -2285,22 +2286,7 @@
       ctx.fill();
     }
 
-    const { x, y, immunity, dodge: dodging, mirroredFor } = game.player;
-    const color = game.main.spec.color;
-    if (game.transition?.kind !== 'game-over') {
-      if (immunity > 0 && Math.floor(immunity * 23) % 2) ctx.globalAlpha = .42;
-      const direction = mirroredFor > 0 ? -1 : 1;
-      outline([[x + 20 * direction, y], [x - 16 * direction, y - 13], [x - 8 * direction, y], [x - 16 * direction, y + 13]], color, `${color}35`, 2);
-      polygon(x + 1, y, 5, 4, 0, color, color);
-    }
-    ctx.globalAlpha = 1;
-    if (dodging > 0) {
-      ctx.beginPath();
-      ctx.arc(x, y, 28, 0, Math.PI * 2);
-      ctx.strokeStyle = '#c0ffee';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
+    if (game.transition?.kind !== 'game-over') drawPlayer();
     if (settings.damage) drawHitLabels();
     ctx.restore();
     const transition = game.transition?.kind;
@@ -2316,6 +2302,30 @@
     const clock = formatClock(remaining);
     if (game.practice) ctx.fillText(`CREDIT ◇ ${game.credits}`, 17, height - 18);
     else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${clock}`, 17, height - 18);
+  }
+
+  function drawPlayer() {
+    const { x, y, immunity, dodge, dodgeDuration, mirroredFor } = game.player;
+    const color = game.main.spec.color;
+    const direction = mirroredFor > 0 ? -1 : 1;
+    const angle = dodge > 0 ? (1 - dodge / dodgeDuration) * Math.PI * 2 : 0;
+    const projection = Math.cos(angle);
+    const vertical = Math.max(.03, Math.abs(projection)) * (projection < 0 ? -1 : 1);
+    const project = (points) => points.map(([dx, dy]) => [x + dx * direction, y + dy * vertical]);
+
+    ctx.save();
+    if (immunity > 0 && Math.floor(immunity * 23) % 2) ctx.globalAlpha = .42;
+    outline(project([[20, 0], [-16, -13], [-8, 0], [-16, 13]]), color, `${color}35`, 2);
+    outline(project([[9, 0], [-6, 4], [-3, 0], [-7, -6]]), color, color, 1);
+    ctx.restore();
+
+    if (dodge > 0) {
+      ctx.beginPath();
+      ctx.arc(x, y, 28, 0, Math.PI * 2);
+      ctx.strokeStyle = '#c0ffee';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   }
 
   function drawHitLabels() {

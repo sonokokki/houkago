@@ -63,6 +63,9 @@
   .battle-banner strong { font: 600 45px ui-monospace, monospace; letter-spacing: .16em; }
   .battle-banner.danger { background: #28141bd9; border-color: #f7899688; color: #ffc6ce; }
   .battle-banner.danger .label { color: #f5a5af; }
+  .transport-warning { position: absolute; inset: 12px 0 auto; justify-self: center; width: max-content; max-width: 100%; padding: 8px 20px;
+    border: 1px solid #e5c277; background: #181b20ed; color: #e5c277; font: 600 18px ui-monospace, monospace; letter-spacing: .12em; pointer-events: none; }
+  .guide-layout .transport-warning { display: none; }
   canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
   #play-layout:not(.guide-layout) #field, .shop { height: var(--battle-height); }
   aside { border-left: 1px solid var(--line); padding: 18px; background: #121d25; }
@@ -229,6 +232,7 @@
         <canvas id="field" width="880" height="495" tabindex="-1" aria-label="シューティングのプレイ領域"></canvas>
         <canvas id="guide-demo" width="560" height="315" role="img" hidden></canvas>
         <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
+        <div class="transport-warning" id="transport-warning" role="status" hidden>BONUS TARGET</div>
         <div class="battle-banner" id="battle-banner" hidden><span class="label" id="banner-detail"></span><strong id="banner-title"></strong></div>
         <div class="sheet pause-sheet" id="paused" role="dialog" aria-label="ポーズ" hidden>
           <div class="pause-panel" id="pause-menu">
@@ -632,6 +636,11 @@
   const phasesPerSector = 5;
   const phaseDurations = [45, 60, 75];
   const wavePacing = [[.2, 1.25], [.45, .85], [.6, 1.8], [.9, .65], [Infinity, 1.5]];
+  const transportTuning = {
+    progress: .9, warning: 1, x: .75, radius: 29, speed: 80, color: '#e5c277',
+    hp: [100, 180, 300], coin: 5, coinCounts: [3, 5, 8],
+    guards: [[], ['straight', 'straight'], ['straight', 'gun', 'gun', 'straight']],
+  };
   const finishingDuration = 10;
   const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'game-over': 2.5, 'game-clear': 2.5 };
   const bosses = [
@@ -869,6 +878,9 @@
   function beginPhase() {
     const { practice, player } = game;
     Object.assign(game, { paused: false, time: 0, finishing: null, nextWave: 0, wave: 0 });
+    game.transportAt = !practice && game.phase % phasesPerSector === phasesPerSector - 1
+      ? phaseDurations[sector()] * transportTuning.progress : Infinity;
+    game.transportSpawned = false;
     for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue', 'hitLabels']) game[key] = [];
     game.shakes = [];
     game.boost = 0;
@@ -1328,6 +1340,18 @@
     addEnemy(type, rank, ...entries[side]);
   }
 
+  function spawnTransport() {
+    const zone = sector();
+    const { hp, radius, speed, color, x, guards } = transportTuning;
+    game.transportSpawned = true;
+    game.queue = [];
+    game.enemies.push({ type: 'transport', hp: hp[zone], radius, speed, color,
+      x: width * x, y: -radius, dx: 0, dy: 1, age: 0, stepIn: 0, contact: 0 });
+    guards[zone].forEach((type, i, formation) => {
+      spawn({ type, lane: (i + 1) / (formation.length + 1), side: 'right', rank: enemyRank(zone) });
+    });
+  }
+
   function addEnemy(type, rank, x, y, dx, dy, fragment = false) {
     const enemy = { ...foeVariants[type][rank], type, rank, x, y, dx, dy, age: 0, fire: enemyTuning.firstFireDelay, drift: random(0, Math.PI * 2), stepIn: 0 };
     if (fragment) {
@@ -1455,7 +1479,11 @@
         game.practiceShot += game.lesson === 4 ? 1.55 : 2.1;
       }
     }
-    if (!isBossPhase() && game.finishing === null && game.time >= game.nextWave) addWave();
+    if (game.time >= game.transportAt) {
+      if (!game.transportSpawned) spawnTransport();
+    } else if (!isBossPhase() && game.finishing === null && game.time >= game.nextWave) {
+      addWave();
+    }
     for (const entry of game.queue) {
       entry.delay -= dt;
       if (entry.delay <= 0) spawn(entry);
@@ -1472,11 +1500,14 @@
       } else {
         updateFoe(enemy, dt);
       }
-      if (hitsEnemy(game.player, enemy, tuning.contactRadius)) {
+      if (enemy.contact > 0 && hitsEnemy(game.player, enemy, tuning.contactRadius)) {
         damagePlayer(enemy.contact, game.player.x - enemy.x, game.player.y - enemy.y);
       }
     }
-    game.enemies = game.enemies.filter((enemy) => enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50));
+    game.enemies = game.enemies.filter((enemy) => {
+      if (enemy.type === 'transport') return enemy.y - enemy.radius < height;
+      return enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50);
+    });
 
     for (const hazard of game.hazards) {
       hazard.x += hazard.vx * dt;
@@ -1669,7 +1700,7 @@
       const { attack, radius } = zone;
       if (attack.enhanced) {
         for (const enemy of game.enemies) {
-          if (enemy.type === 'boss' || enemy.type === 'turret') continue;
+          if (enemy.type === 'boss' || enemy.type === 'turret' || enemy.type === 'transport') continue;
           const gap = distance(enemy, zone);
           if (gap <= 1 || gap > radius) continue;
           const pull = Math.min(gap, dt * weaponTuning.stigma.pullSpeed) / gap;
@@ -1702,6 +1733,9 @@
     if (enemy.type === 'turret') {
       startShake('partBreak');
       dropCoins(enemy, economyTuning.partDrops, 32);
+    } else if (enemy.type === 'transport') {
+      const { coin, coinCounts } = transportTuning;
+      dropCoins(enemy, Array(coinCounts[sector()]).fill(coin), enemy.radius);
     } else if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
     else dropCoins(enemy, [economyTuning.normalDrops[enemy.type] + (enemy.rank ?? 0)], 16);
     if (enemy.type === 'splitter' && inside(enemy, 0)) {
@@ -2043,7 +2077,7 @@
       } else {
         game.finishing += dt;
       }
-      if (!game.enemies.length) { clearNormalPhase(); return; }
+      if (!game.enemies.length && (game.transportSpawned || game.transportAt > game.time)) { clearNormalPhase(); return; }
     }
     updateSpecials(dt);
     updatePlayer(dt);
@@ -2063,7 +2097,10 @@
     updateDamageZones(dt);
     if (!game.transition) updateShots(dt);
     updateCoins(dt);
-    if (game.finishing !== null && (!game.enemies.length || game.finishing >= finishingDuration)) clearNormalPhase();
+    if (game.finishing !== null) {
+      if (game.finishing >= finishingDuration) game.enemies = game.enemies.filter((enemy) => enemy.type === 'transport');
+      if (!game.enemies.length) clearNormalPhase();
+    }
     updateHud();
   }
 
@@ -2149,6 +2186,7 @@
 
   function renderBanner() {
     const kind = game.transition?.kind;
+    get('transport-warning').hidden = Boolean(kind) || game.time < game.transportAt - transportTuning.warning || game.time >= game.transportAt;
     const labels = {
       ready: [`PHASE ${phaseLabel()}`, game.transition?.time < 1 ? 'READY' : 'START'],
       warning: ['BOSS APPROACHING', 'WARNING'],
@@ -3380,6 +3418,10 @@
   }
 
   function drawFoe(enemy) {
+    if (enemy.type === 'transport') {
+      drawTransport(enemy);
+      return;
+    }
     const { x, y, age, radius, rank, sides, type } = enemy;
     let color = enemy.color;
     if (type === 'charger' && enemy.warning > 0) {
@@ -3408,6 +3450,25 @@
       ctx.fillStyle = color;
       ctx.fillRect(x + offset - 1, y - 2, 2, 4);
     }
+  }
+
+  const transportHull = new Path2D('M-22 -18H22L29 -5V12L16 25H-16L-29 12V-5Z');
+  const transportPanels = new Path2D('M-23 -5H-19M19 -5H23M-8 19H8');
+
+  function drawTransport({ x, y, color }) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = `${color}1f`;
+    ctx.fill(transportHull);
+    ctx.stroke(transportHull);
+    ctx.fillStyle = `${color}59`;
+    ctx.fillRect(-16, -11, 13, 24);
+    ctx.fillRect(3, -11, 13, 24);
+    ctx.stroke(transportPanels);
+    ctx.restore();
   }
 
   function drawBossDefeat(transition) {

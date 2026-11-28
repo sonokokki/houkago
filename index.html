@@ -30,6 +30,7 @@
   .skill-icon.selected { border-color: #c7b4ff; }
   .skill-icon small { font-size: 10px; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 226px; }
+  .guide-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
   .boss-hp { position: absolute; height: 4px; inset: 0 0 auto; background: #41252e; }
   .boss-hp span { display: block; height: 100%; background: #f78996; transform-origin: left; }
@@ -78,6 +79,18 @@
   .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
   .choice { text-align: left; min-height: 108px; border-top: 2px solid var(--weapon); }
   .choice strong { display: block; margin-bottom: 6px; }
+  .choice[aria-pressed="true"] { border-color: var(--weapon); background: #20343f; }
+  .choice canvas { background: #0b131c; aspect-ratio: 20 / 7; margin-top: 8px; }
+  .select-head, .select-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+  .select-head .credits { margin: 0; }
+  .guide-cover { display: grid; justify-items: center; gap: 16px; text-align: center; padding: clamp(22px, 7vw, 80px); }
+  .guide-cover h1 { font-size: clamp(26px, 5vw, 52px); margin: 0; }
+  .guide-cover canvas { width: 120px; }
+  .guide-copy { min-height: 250px; display: grid; align-content: center; gap: 12px; }
+  .guide-copy h2 { margin-bottom: 0; }
+  .guide-dots { font: 12px ui-monospace, monospace; color: var(--muted); letter-spacing: .12em; text-align: center; }
+  .guide-dots span[aria-current] { color: var(--mint); }
+  .guide-reset { position: absolute; bottom: 12px; right: 12px; padding: 5px 10px; font-size: 12px; }
   .sheet { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #0a121add; }
   .result { padding: clamp(16px, 3vw, 34px); aspect-ratio: 16 / 9; display: grid; align-content: space-between; }
   .result-head, .result-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
@@ -99,7 +112,7 @@
   @media (max-width: 690px) {
     body { padding: 10px; }
     .top { padding-inline: 8px; gap: 6px; flex-wrap: wrap; }
-    .layout, .choices, .shop, .result-main, .result-stats { grid-template-columns: 1fr; }
+    .layout, .guide-layout, .choices, .shop, .result-main, .result-stats { grid-template-columns: 1fr; }
     .result { aspect-ratio: auto; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
     .slots { max-width: 190px; }
@@ -111,13 +124,14 @@
   <section id="play">
     <header class="top">
       <span class="label" id="mode"></span>
-      <div class="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span></div>
+      <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span></div>
       <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
       <button id="pause" type="button" hidden>PAUSE</button>
     </header>
-    <div class="layout">
+    <div class="layout" id="play-layout">
       <div class="field">
         <canvas id="field" width="880" height="495" tabindex="-1" aria-label="シューティングのプレイ領域"></canvas>
+        <button class="guide-reset" type="button" id="reset" hidden>RESET</button>
         <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
         <div class="sheet" id="paused" hidden><h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button></div>
         <section class="shop" id="shop" hidden>
@@ -134,34 +148,34 @@
       <aside>
         <div id="practice-info">
           <span class="label">CONTROLS</span>
-          <h1>移動と自動攻撃</h1>
-          <p>標的に軸を合わせて撃ち、落ちた通貨に近づいて回収します。</p>
-          <dl><dt><kbd class="key">WASD</kbd></dt><dd>移動</dd><dt><kbd class="key">SPACE</kbd></dt><dd>回避</dd><dt><kbd class="key">J / K</kbd></dt><dd>武器切替</dd></dl>
+          <h1 id="practice-title"></h1>
+          <p id="practice-text"></p>
+          <dl><dt><kbd class="key" id="practice-keys"></kbd></dt><dd id="practice-action"></dd></dl>
         </div>
         <div id="battle-credit"><span class="label">CREDIT</span><output class="credits" id="credit">0</output></div>
-        <span class="label">WEAPONS</span>
-        <div class="slots" id="slots"></div>
-        <p id="weapon-name"></p>
+        <div id="weapon-hud"><span class="label">WEAPONS</span><div class="slots" id="slots"></div><p id="weapon-name"></p></div>
         <div id="extras" hidden>
           <span class="label">ABILITIES</span><div class="slots abilities" id="ability-slots"></div>
           <div id="buff" hidden><span class="label">BUFFS</span><div class="buff-icons" id="buff-icons"></div></div>
         </div>
       </aside>
     </div>
-    <nav id="practice-nav"><button type="button" id="reset">RESET PRACTICE</button><button type="button" id="next">NEXT →</button></nav>
+    <nav id="practice-nav"><button type="button" id="practice-back">← BACK</button><div class="guide-dots" id="practice-dots"></div><button type="button" id="next">NEXT →</button></nav>
   </section>
   <section id="briefing" class="panel" hidden>
-    <h2>戦闘フェイズ</h2>
-    <p>通常戦は制限時間まで生き残ればクリアです。4回ごとにボスが出現し、最後のボスを撃破するとクリアです。</p>
-    <p>残った通貨を回収し、ショップで次の戦闘に備えます。</p>
-    <p>Spaceで短時間無敵になります。Esc / Pで一時停止できます。</p>
-    <p>回避中に敵弾をすり抜けるとSPを獲得します。Shiftで特殊スキルを選び、Enterで発動します。</p>
-    <nav><button type="button" id="back">← BACK</button><button type="button" id="start">START</button></nav>
+    <div class="guide-cover" id="guide-cover">
+      <canvas id="guide-ship" width="120" height="68" aria-hidden="true"></canvas>
+      <span class="label">HOW TO PLAY</span><h1>操作ガイド</h1>
+      <p>武器を切り替え、敵弾を回避しながら戦います。通貨を集め、ショップで自機を強化しましょう。</p>
+    </div>
+    <div class="guide-copy" id="guide-copy" hidden><span class="label">HOW TO PLAY</span><h2 id="guide-title"></h2><p id="guide-text"></p><p id="guide-detail"></p></div>
+    <nav><button type="button" id="back">← BACK</button><div class="guide-dots" id="guide-dots"></div><button type="button" id="start">NEXT →</button></nav>
   </section>
   <section id="select" class="panel" hidden>
-    <h2>初期武器を選択</h2>
+    <header class="select-head"><h2>初期武器を選択</h2><div><span class="label">CARRYOVER CREDIT</span><output class="credits" id="initial-credit"></output></div></header>
     <div class="choices" id="choices"></div>
-    <button type="button" id="select-back">← BACK</button>
+    <p id="initial-detail"></p>
+    <nav class="select-foot"><button type="button" id="select-back">← BACK</button><button type="button" id="launch" class="primary">START →</button></nav>
   </section>
   <section id="result" class="panel result" hidden>
     <header class="result-head">
@@ -244,7 +258,17 @@
     { id: 'sword', name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げの後に反転して斬る', color: '#83f4ce', mark: '†', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: .19 } },
     { id: 'deception', name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff', mark: '▱' },
   ];
-  const starterWeapons = weapons.slice(0, 3);
+  const starterWeapons = weapons.filter(({ id }) => ['rapid', 'spread', 'homing', 'vertical', 'laser'].includes(id));
+  const guide = [
+    null,
+    { title: '移動と自動攻撃', text: '弾は自動で右へ飛びます。自機を動かして標的に軸を合わせましょう。', keys: 'WASD', action: '移動' },
+    { title: '武器切替・サブ・強化攻撃', text: '別の武器に切り替えると、満タンのCTを使って強化攻撃が出ます。サブ武器はメインと同時に通常攻撃します。', keys: 'J / K', action: '練習用の2つの武器を切り替える' },
+    { title: '回避', text: '敵弾が近づいたらSpace。短時間だけ無敵になり、敵弾や敵本体をすり抜けます。リングが一周すると再び回避できます。', keys: 'SPACE', action: '回避' },
+    { title: 'SPと特殊スキル', text: '能動回避中に敵弾をすり抜けるとSPを獲得します。＋はHP回復、◉は衝撃波、ϟはCT加速です。', keys: 'SHIFT / ENTER', action: '選択 / 発動' },
+    { title: '通貨とショップ', text: '敵が落とした通貨に近づくと吸引します。通常戦終了時に画面内の残りを自動回収します。', detail: '商品を選んでBUY。REROLLは未購入の商品だけを再抽選します。常設のHP・DMG・DODGE・SUBは同じショップで繰り返し購入できます。' },
+    { title: 'ゲームの進行', text: '通常戦4回ごとにボスが登場し、15フェイズ目のボスを倒すとクリアです。Esc / Pで一時停止できます。', detail: 'クリア・ゲームオーバー・途中終了のいずれでも残金を次の周回に持ち越します。装備と強化は周回ごとに初期化されます。' },
+  ];
+  const finalGuidePage = guide.length - 1;
   const copyRate = [1, .85, .7];
   const foes = {
     straight: { hp: 22, speed: 125, radius: 15, color: '#e7a978', contact: 10, sides: 3 },
@@ -345,6 +369,10 @@
   let screen;
   let game;
   let carry = 0;
+  let guidePage = 0;
+  let starterChoices = [];
+  let selectedStarter = 0;
+  let starterPreviewStart = 0;
 
   const weaponKeys = ['U', 'I', 'O', 'J', 'K', 'L'];
   const pickupOrder = [3, 4, 5, 0, 1, 2];
@@ -371,10 +399,10 @@
     get(focusId).focus();
   }
 
-  function newGame(practice, weapon = weapons[0]) {
+  function newGame(practice, weapon = weapons[0], lesson = practice ? 1 : 0) {
     const main = weaponInstance(weapon);
     game = {
-      practice, main, recent: [main], phase: 1, totalTime: 0, barrier: false,
+      practice, lesson, main, recent: [main], phase: 1, totalTime: 0, barrier: false,
       sp: 0, skill: 0, skillUses: [0, 0, 0], grazes: 0, spEarned: 0,
       stats: { hitCount: 0, damageTaken: 0, healed: 0, dodges: 0, switches: 0, earned: 0, spent: 0, missed: 0, rerolls: 0 },
       upgrades: { hp: 0, damage: 0, dodge: 0, sub: 0 }, abilities: new Map(), shop: null,
@@ -384,7 +412,13 @@
       player: { hp: tuning.hp },
     };
     game.loadout[pickupOrder[0]] = main;
-    if (practice) game.loadout[pickupOrder[1]] = weaponInstance(weapons[1]);
+    if (lesson === 2) {
+      const sub = weaponInstance(weapons[1]);
+      game.loadout[pickupOrder[1]] = sub;
+      game.recent.push(sub);
+      game.upgrades.sub = 1;
+    }
+    if (lesson === 4) game.loadout[pickupOrder[1]] = weaponInstance(weapons[1]);
     beginPhase();
   }
 
@@ -412,12 +446,25 @@
     }
     Object.assign(player, { x: 120, y: height / 2, dodge: 0, charge: dodgeCapacity(), immunity: 0, mirroredFor: 0 });
     for (const weapon of game.loadout.filter(Boolean)) Object.assign(weapon, { cooldown: 0, fire: 0, burstLeft: 0, normalSource: null });
-    get('mode').textContent = practice ? 'HOW TO PLAY / FREE PRACTICE' : game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
+    if (game.lesson >= 3) game.nextWave = Infinity;
+    game.practiceShot = 1.2;
+    presentBattle();
+  }
+
+  function presentBattle() {
+    const { practice, lesson } = game;
+    get('mode').textContent = practice ? `HOW TO PLAY / ${lesson} OF 6` : game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
     get('practice-info').hidden = get('practice-nav').hidden = !practice;
-    get('battle-credit').hidden = get('pause').hidden = practice;
+    get('battle-credit').hidden = practice;
+    get('pause').hidden = practice || game.paused;
     get('extras').hidden = practice;
-    get('paused').hidden = true;
-    show('play', 'field');
+    get('reset').hidden = !practice;
+    get('weapon-hud').hidden = practice && lesson !== 2;
+    get('health').hidden = practice && lesson < 3;
+    get('special-hud').hidden = practice && lesson !== 4;
+    get('play-layout').classList.toggle('guide-layout', practice);
+    get('paused').hidden = !game.paused;
+    show('play', game.paused ? 'resume' : 'field');
     updateInventory();
     updateHud();
     draw();
@@ -838,6 +885,14 @@
   }
 
   function updateEnemies(dt) {
+    if (game.lesson >= 3) {
+      game.practiceShot -= dt;
+      if (game.practiceShot <= 0) {
+        const origin = { x: width - 24, y: game.player.y };
+        aimedSalvo(origin, 275, 12, game.lesson === 4 ? 1 : 0, .045);
+        game.practiceShot += game.lesson === 4 ? 1.55 : 2.1;
+      }
+    }
     if (!isBossPhase() && game.time >= game.nextWave) addWave();
     for (const entry of game.queue) {
       entry.delay -= dt;
@@ -1331,7 +1386,7 @@
     if (timed && game.time >= phaseTime) return finish(true);
     updateSpecials(dt);
     updatePlayer(dt);
-    updateWeapons(dt);
+    if (!game.practice || game.lesson === 1 || game.lesson === 2 || game.boost > 0) updateWeapons(dt);
     if (game.victoryTime > 0) return;
     updateEnemies(dt);
     if (game.player.hp === 0) return finish(false);
@@ -1542,11 +1597,17 @@
   function drawDemo(now) {
     const selection = selectedItem();
     const loop = ((now - game.shop.demoStarted) / 1000) % 4;
+    const source = selection.id === 'deception' ? game.history[loop >= 2 ? 'enhanced' : 'normal'] ?? { spec: weapons[0], level: 1 } : null;
+    const buying = game.shop.selection.type === 'stock';
+    const level = ownedWeapon(selection.id)?.level ?? 0;
+    const previewLevel = source?.level ?? (buying && !game.shop.stock[game.shop.selection.index].sold ? level + 1 : level);
+    drawWeaponPreview(demoCtx, source?.spec ?? selection, previewLevel, loop);
+  }
+
+  function drawWeaponPreview(demoCtx, item, previewLevel, loop) {
     const enhanced = loop >= 2;
     const t = loop % 2;
-    const source = selection.id === 'deception' ? game.history[enhanced ? 'enhanced' : 'normal'] ?? { spec: weapons[0], level: 1 } : null;
-    const item = source ? source.spec : selection;
-    const { width: w, height: h } = demo;
+    const { width: w, height: h } = demoCtx.canvas;
     demoCtx.clearRect(0, 0, w, h);
     demoCtx.fillStyle = '#98b0b6';
     demoCtx.font = '11px monospace';
@@ -1562,11 +1623,8 @@
     const targetX = { slash: 118, blast: 95, sword: 80, chain: 132, stigma: 174, punish: 221 }[item.attack] ?? 257;
     demoCtx.strokeRect(targetX, 49, 25, 25);
     const { special } = item;
-    const buying = game.shop.selection.type === 'stock';
-    const level = ownedWeapon(item.id)?.level ?? 0;
-    const previewLevel = source?.level ?? (buying && !game.shop.stock[game.shop.selection.index].sold ? level + 1 : level);
     if (item.attack) {
-      drawPatternPreview(item, previewLevel, enhanced, t);
+      drawPatternPreview(demoCtx, item, previewLevel, enhanced, t);
       return;
     }
     const count = volleyCount(item, previewLevel, enhanced);
@@ -1584,7 +1642,7 @@
     }
   }
 
-  function drawPatternPreview(item, level, enhanced, t) {
+  function drawPatternPreview(demoCtx, item, level, enhanced, t) {
     const color = item.color;
     if (item.attack === 'slash') {
       const count = enhanced ? 4 : 1;
@@ -1602,7 +1660,7 @@
         demoCtx.fillStyle = color;
         demoCtx.fillRect(56 + age * 365, 59, 9, 5);
       } else if (age >= .55 && age < .87) {
-        drawEffect(demoCtx, { kind: 'vertical', x: 257, color, height: demo.height, radius: (enhanced ? 19 : 9) + level * 2, life: .87 - age, duration: .32 });
+        drawEffect(demoCtx, { kind: 'vertical', x: 257, color, height: demoCtx.canvas.height, radius: (enhanced ? 19 : 9) + level * 2, life: .87 - age, duration: .32 });
       }
     } else if (item.attack === 'laser' && t > .18) {
       const front = 56 + (t - .18) * 530;
@@ -1932,29 +1990,81 @@
 
   function chooseWeapon() {
     const available = starterWeapons.slice();
-    const buttons = [];
-    while (available.length) {
+    starterChoices = Array.from({ length: 3 }, (_, index) => {
       const [weapon] = available.splice(Math.floor(Math.random() * available.length), 1);
       const button = document.createElement('button');
       const name = document.createElement('strong');
+      const preview = document.createElement('canvas');
+      preview.width = 320;
+      preview.height = 112;
+      preview.setAttribute('aria-hidden', 'true');
       button.type = 'button';
       button.className = 'choice';
       button.style.setProperty('--weapon', weapon.color);
-      name.textContent = weapon.name;
-      button.append(name, weapon.text);
-      button.addEventListener('click', () => newGame(false, weapon));
-      buttons.push(button);
-    }
-    get('choices').replaceChildren(...buttons);
-    show('select', 'select-back');
-    buttons[0].focus();
+      name.textContent = `${weapon.name} / Lv.1`;
+      button.append(name, preview);
+      button.addEventListener('click', () => selectStarter(index));
+      return { weapon, button, context: preview.getContext('2d') };
+    });
+    get('choices').replaceChildren(...starterChoices.map(({ button }) => button));
+    get('initial-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
+    starterPreviewStart = performance.now();
+    selectStarter(0);
+    show('select', 'launch');
+    starterChoices[0].button.focus();
   }
 
-  get('next').onclick = () => show('briefing', 'start');
-  get('retry').onclick = () => show('briefing', 'start');
-  get('select-back').onclick = () => show('briefing', 'start');
-  get('back').onclick = get('reset').onclick = () => newGame(true);
-  get('start').onclick = chooseWeapon;
+  function selectStarter(index) {
+    selectedStarter = index;
+    starterChoices.forEach(({ button }, i) => button.setAttribute('aria-pressed', String(i === index)));
+    const weapon = starterChoices[index].weapon;
+    get('initial-detail').textContent = `選択中 ${weapon.name} · 通常攻撃 ${weapon.text} · 強化攻撃 ${weapon.specialText}`;
+  }
+
+  function guidePosition(id) {
+    const dots = get(id);
+    dots.setAttribute('aria-label', guidePage ? `${guidePage} / ${finalGuidePage}` : '表紙');
+    dots.replaceChildren(...guide.slice(1).map((_, index) => {
+      const dot = document.createElement('span');
+      const current = index + 1 === guidePage;
+      if (current) dot.setAttribute('aria-current', 'step');
+      dot.textContent = current ? '●' : '○';
+      return dot;
+    }));
+  }
+
+  function openGuide(page) {
+    guidePage = clamp(page, 0, finalGuidePage);
+    if (guidePage >= 1 && guidePage <= 4) {
+      const lesson = guide[guidePage];
+      get('practice-title').textContent = lesson.title;
+      get('practice-text').textContent = lesson.text;
+      get('practice-keys').textContent = lesson.keys;
+      get('practice-action').textContent = lesson.action;
+      guidePosition('practice-dots');
+      newGame(true, weapons[0], guidePage);
+      return;
+    }
+    get('guide-cover').hidden = guidePage !== 0;
+    get('guide-copy').hidden = guidePage === 0;
+    get('back').disabled = guidePage === 0;
+    if (guidePage) {
+      const { title, text, detail } = guide[guidePage];
+      get('guide-title').textContent = title;
+      get('guide-text').textContent = text;
+      get('guide-detail').textContent = detail;
+    }
+    get('start').textContent = guidePage === finalGuidePage ? 'START →' : 'NEXT →';
+    guidePosition('guide-dots');
+    show('briefing', 'start');
+  }
+
+  get('next').onclick = () => openGuide(guidePage + 1);
+  get('retry').onclick = get('select-back').onclick = () => openGuide(finalGuidePage);
+  get('back').onclick = get('practice-back').onclick = () => openGuide(guidePage - 1);
+  get('reset').onclick = () => openGuide(guidePage);
+  get('start').onclick = () => guidePage === finalGuidePage ? chooseWeapon() : openGuide(guidePage + 1);
+  get('launch').onclick = () => newGame(false, starterChoices[selectedStarter].weapon);
   get('pause').onclick = get('resume').onclick = togglePause;
   get('buy').onclick = purchase;
   get('next-phase').onclick = () => {
@@ -2027,7 +2137,7 @@
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
     } else if (!game.paused && game.victoryTime <= 0 && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
-      if (event.code === 'Enter' && document.activeElement.tagName === 'BUTTON') return;
+      if ((game.practice && game.lesson !== 4) || (event.code === 'Enter' && document.activeElement.tagName === 'BUTTON')) return;
       event.preventDefault();
       if (event.repeat) return;
       if (event.code === 'Enter') useSkill();
@@ -2036,11 +2146,11 @@
         updateHud();
       }
     } else if (!game.paused && game.victoryTime <= 0 && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
-      if (!event.repeat) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
+      if (!event.repeat && (!game.practice || game.lesson === 2)) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
     } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
       event.preventDefault();
       if (event.code === 'Space') {
-        if (!event.repeat && game.victoryTime <= 0) dodge();
+        if (!event.repeat && game.victoryTime <= 0 && (!game.practice || game.lesson >= 3)) dodge();
       } else keys.add(event.code);
     }
   });
@@ -2063,11 +2173,26 @@
       if (screen === 'play') draw();
     } else if (screen === 'shop' && !demo.hidden) {
       drawDemo(now);
+    } else if (screen === 'select') {
+      const loop = ((now - starterPreviewStart) / 1000) % 4;
+      for (const { weapon, context } of starterChoices) drawWeaponPreview(context, weapon, 1, loop);
     }
     requestAnimationFrame(frame);
   }
 
-  newGame(true);
+  const iconCtx = get('guide-ship').getContext('2d');
+  iconCtx.beginPath();
+  iconCtx.moveTo(102, 34);
+  iconCtx.lineTo(19, 5);
+  iconCtx.lineTo(38, 34);
+  iconCtx.lineTo(19, 63);
+  iconCtx.closePath();
+  iconCtx.strokeStyle = '#80edd3';
+  iconCtx.fillStyle = '#203e43';
+  iconCtx.lineWidth = 2;
+  iconCtx.fill();
+  iconCtx.stroke();
+  openGuide(0);
   requestAnimationFrame(frame);
 </script>
 </body>

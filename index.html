@@ -141,6 +141,8 @@
   .settings-list label { display: grid; grid-template-columns: 1fr minmax(70px, .9fr) 32px; gap: 8px; align-items: center; text-align: left; }
   .settings-list label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto; }
   .settings-list input { accent-color: var(--mint); min-width: 0; }
+  .settings-list label:has(select) { grid-template-columns: 1fr auto; }
+  .settings-list select { min-width: 82px; padding: 3px 7px; font: inherit; color: var(--ink); background: #182631; border: 1px solid var(--line); }
   .end-actions { display: flex; justify-content: space-between; gap: 8px; }
   .danger { border-color: #9c4c57; color: #ffc3cb; }
   .result { padding: clamp(16px, 3vw, 34px); aspect-ratio: 16 / 9; display: grid; align-content: space-between; }
@@ -199,7 +201,7 @@
               <label>MASTER <input type="range" id="set-master" min="0" max="100"><output id="value-master"></output></label>
               <label>BGM <input type="range" id="set-bgm" min="0" max="100"><output id="value-bgm"></output></label>
               <label>SE <input type="range" id="set-se" min="0" max="100"><output id="value-se"></output></label>
-              <label>画面揺れ <input type="checkbox" id="set-shake"></label>
+              <label>画面揺れ <select id="set-shake"><option value="off">OFF</option><option value="weak">弱</option><option value="standard" selected>標準</option><option value="strong">強</option></select></label>
               <label>エフェクト軽減 <input type="checkbox" id="set-reduced"></label>
               <label>ダメージ数値表示 <input type="checkbox" id="set-damage"></label>
             </div>
@@ -316,6 +318,41 @@
   // 調整値を変更したら docs/balance_design.md も更新する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
   const specialTuning = { maxSp: 100, grazeSp: 5, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
+  const shakeTuning = {
+    levels: { off: 0, weak: .5, standard: 1, strong: 1.5 },
+    caps: { combat: 12, defeat: 24 },
+    events: {
+      spread:       { mode: 'recoil',      amplitude: 3,   duration: .13, frequency: 0,  decay: 2 },
+      chain:        { mode: 'recoil',      amplitude: 3.5, duration: .14, frequency: 0,  decay: 2 },
+      laser:        { mode: 'recoil',      amplitude: 6,   duration: .19, frequency: 0,  decay: 2 },
+      sword:        { mode: 'directional', amplitude: 4,   duration: .2,  frequency: 16, decay: 2 },
+      vertical:     { mode: 'directional', amplitude: 4,   duration: .2,  frequency: 18, decay: 2 },
+      blast:        { mode: 'radial',      amplitude: 7,   duration: .24, frequency: 18, decay: 2 },
+      hit:          { mode: 'recoil',      amplitude: 5,   duration: .16, frequency: 0,  decay: 2 },
+      shock:        { mode: 'radial',      amplitude: 10,  duration: .36, frequency: 16, decay: 2 },
+      boost:        { mode: 'recoil',      amplitude: 5.5, duration: .12, frequency: 0,  decay: 3 },
+      partBreak:    { mode: 'radial',      amplitude: 6,   duration: .23, frequency: 19, decay: 2 },
+      phaseChange:  { mode: 'radial',      amplitude: 8,   duration: .34, frequency: 15, decay: 2 },
+      bossBlast:    { mode: 'radial',      amplitude: 6,   duration: .25, frequency: 17, decay: 2 },
+      bossFinish:   { mode: 'radial',      amplitude: 15,  duration: .52, frequency: 16, decay: 2 },
+      finalFinish:  { mode: 'radial',      amplitude: 22,  duration: .7,  frequency: 15, decay: 2 },
+      playerDefeat: { mode: 'radial',      amplitude: 17,  duration: .54, frequency: 17, decay: 2 },
+    },
+    weapons: {
+      spread: { cue: 'shot', event: 'spread' },
+      chain: { cue: 'shot', event: 'chain' },
+      laser: { cue: 'shot', event: 'laser' },
+      sword: { cue: 'slash', event: 'sword' },
+      vertical: { cue: 'beam', event: 'vertical' },
+      blast: { cue: 'explosion', event: 'blast' },
+    },
+    defeatTiming: {
+      armor: { first: .10, interval: .075, core: .73 },
+      fortress: { first: .14, interval: .30, core: 1.40 },
+      prism: { first: .18, interval: .13, core: 1.05 },
+    },
+  };
+  const shakePadding = Math.ceil(Math.max(...Object.values(shakeTuning.caps)) * Math.max(...Object.values(shakeTuning.levels)));
   const abilityTuning = { buffTime: 3, autoSpBaseInterval: 6, autoSpAmount: 1, refrainChance: .21, refrainDelay: .5 };
   const economyTuning = {
     startCredit: 0, rerollStart: 4, rerollStep: 3, priceStepDivisor: 3,
@@ -513,7 +550,7 @@
   let starterChoices = [];
   let selectedStarter = 0;
   let starterPreviewStart = 0;
-  const settings = { master: .65, bgm: .42, se: .75, shake: true, reduced: false, damage: true };
+  const settings = { master: .65, bgm: .42, se: .75, shake: 'standard', reduced: false, damage: true };
   const audio = { context: null, beat: 0, next: 0 };
   const musicNotes = [52, 59, 55, 62, 48, 55, 52, 59, 50, 57, 53, 60, 47, 54, 50, 57];
 
@@ -580,7 +617,13 @@
       if (channel === 'se') sound('signal');
     };
   }
-  for (const option of ['shake', 'reduced', 'damage']) {
+  const shakeSetting = get('set-shake');
+  shakeSetting.value = settings.shake;
+  shakeSetting.onchange = () => {
+    settings.shake = shakeSetting.value;
+    if (screen === 'play') draw();
+  };
+  for (const option of ['reduced', 'damage']) {
     const input = get(`set-${option}`);
     input.checked = settings[option];
     input.onchange = () => {
@@ -642,7 +685,7 @@
     const { practice, player } = game;
     Object.assign(game, { paused: false, time: 0, finishing: null, nextWave: 0, wave: 0 });
     for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue', 'hitLabels']) game[key] = [];
-    game.shake = 0;
+    game.shakes = [];
     game.boost = 0;
     resetAbilityBuffs();
     game.shock = 0;
@@ -755,6 +798,34 @@
     return weapon.spec.id === 'deception' ? copyRate[weapon.level - 1] : 1;
   }
 
+  function startShake(event, angle = 0) {
+    game.shakes.push({ profile: shakeTuning.events[event], age: 0, angle });
+  }
+
+  function shakeWeapon(spec, enhanced, cue, angle = 0) {
+    const effect = shakeTuning.weapons[spec.id];
+    if (enhanced && effect?.cue === cue) startShake(effect.event, cue === 'shot' ? angle + Math.PI : angle);
+  }
+
+  function screenShakeOffset() {
+    const multiplier = shakeTuning.levels[settings.shake];
+    if (!multiplier || !game.shakes.length) return { x: 0, y: 0 };
+    let x = 0;
+    let y = 0;
+    for (const { profile, age, angle } of game.shakes) {
+      const amplitude = profile.amplitude * Math.max(0, 1 - age / profile.duration) ** profile.decay;
+      const oscillation = age * profile.frequency * Math.PI * 2;
+      const direction = profile.mode === 'radial' ? angle + oscillation : angle;
+      const length = profile.mode === 'directional' ? amplitude * Math.cos(oscillation) : amplitude;
+      x += Math.cos(direction) * length;
+      y += Math.sin(direction) * length;
+    }
+    const cinematic = game.transition?.kind === 'boss-defeat' || game.transition?.kind === 'game-over';
+    const cap = cinematic ? shakeTuning.caps.defeat : shakeTuning.caps.combat;
+    const scale = multiplier * Math.min(1, cap / (Math.hypot(x, y) || 1));
+    return { x: x * scale, y: y * scale };
+  }
+
   function emitEnhanced(weapon, source = attackSource(weapon, true)) {
     if (!source) return;
     const { spec, level } = source;
@@ -802,6 +873,7 @@
       angles.forEach((angle, i) => {
         game.shots.push({ weapon, spec, damage, enhanced, opacity, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: weaponTuning.projectileLife });
       });
+      if (index === 0) shakeWeapon(spec, enhanced, 'shot');
     }
     if (weapon.spec.id !== 'deception' && index === 0) game.history[enhanced ? 'enhanced' : 'normal'] = source;
   }
@@ -820,11 +892,13 @@
       const radius = profile.radius[mode] + size * profile.growth;
       damageArea(attack, (enemy) => hitsEnemy(center, enemy, radius));
       addEffect(attack, 'blast', .27, { ...center, radius });
+      if (index === 0) shakeWeapon(attack.spec, enhanced, 'explosion');
     } else if (pattern === 'vertical') {
       game.shots.push({ ...attack, x: x + 15, angle: 0, life: profile.life[mode], kind: pattern });
     } else if (pattern === 'laser') {
       game.shots.push({ ...attack, x: x + 15, origin: x, angle: 0, life: profile.life, kind: pattern, hits: new Set(),
         length: profile.length[mode] + size * profile.lengthGrowth, radius: profile.radius[mode] + size * profile.radiusGrowth });
+      if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot');
     } else if (pattern === 'chain') {
       const shot = { ...attack, kind: 'chain', life: profile.life, range: profile.range[mode] + size * profile.rangeGrowth,
         hops: profile.hops[mode] + size * profile.hopGrowth, hits: new Set(), radius: profile.radius[mode] };
@@ -832,6 +906,7 @@
       if (!shot.target) return false;
       shot.angle = Math.atan2(shot.target.y - y, shot.target.x - x);
       game.shots.push(shot);
+      if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot', shot.angle);
     } else if (pattern === 'stigma') {
       const radius = profile.radius[mode] + size * profile.growth;
       const center = { x: random(radius, width - radius), y: random(radius, height - radius) };
@@ -853,7 +928,10 @@
       const radius = (index === 1 && enhanced ? profile.enhancedSecondRadius : profile.radius) + size * profile.growth;
       strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode], true);
       if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, source: attack.source, multiplier: attack.multiplier, secondary: attack.secondary, index: 1, time: profile.secondDelay, enhanced: false });
-      if (index === 1 && enhanced) game.player.mirroredFor = profile.rollBackTime;
+      if (index === 1 && enhanced) {
+        game.player.mirroredFor = profile.rollBackTime;
+        shakeWeapon(attack.spec, enhanced, 'slash', (from + to) / 2 + Math.sign(to - from) * Math.PI / 2);
+      }
     }
   }
 
@@ -955,6 +1033,7 @@
       burst(p.x, p.y, '#b9ffd8', 28);
     } else if (i === 1) {
       game.shock = .32;
+      startShake('shock');
       game.hazards = [];
       for (const enemy of [...game.enemies]) {
         if (enemy.hp > 0 && inside(enemy, 0)) damageEnemy(enemy, specialTuning.shockDamage);
@@ -962,6 +1041,7 @@
       game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
     } else {
       game.boost = specialTuning.boostTime;
+      startShake('boost', Math.PI);
       activateEnhanced(game.loadout.filter(Boolean));
     }
     updateHud();
@@ -1102,15 +1182,16 @@
     p.charge = Math.min(dodgeCapacity(), p.charge + dt * (1 + abilityEffect('dodgeCt') / 100) / tuning.dodgeRecharge);
   }
 
-  function damagePlayer(amount) {
+  function damagePlayer(amount, dx = -1, dy = 0) {
     const p = game.player;
     if (game.practice || p.immunity > 0 || p.dodge > 0) return false;
     const damage = Math.min(p.hp, amount * (game.barrier ? 1 - barrierReduction : 1));
+    if (damage <= 0) return false;
     p.hp -= damage;
     game.stats.hitCount += 1;
     game.stats.damageTaken += damage;
     addHitLabel(p, damage, '#ff9585');
-    game.shake = .24;
+    startShake('hit', Math.atan2(dy, dx === 0 && dy === 0 ? -1 : dx));
     sound('hit');
     p.immunity = tuning.hitImmunity + abilityEffect('immunity');
     game.ecstasy += abilityEffect('ecstasy');
@@ -1151,7 +1232,9 @@
       } else {
         updateFoe(enemy, dt);
       }
-      if (hitsEnemy(game.player, enemy, tuning.contactRadius)) damagePlayer(enemy.contact);
+      if (hitsEnemy(game.player, enemy, tuning.contactRadius)) {
+        damagePlayer(enemy.contact, game.player.x - enemy.x, game.player.y - enemy.y);
+      }
     }
     game.enemies = game.enemies.filter((enemy) => enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50));
 
@@ -1164,7 +1247,7 @@
         game.grazes += 1;
         gainSp(specialTuning.grazeSp);
         burst(hazard.x, hazard.y, '#c7a9ff', 16);
-      } else if (damagePlayer(hazard.damage)) {
+      } else if (damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
         hazard.spent = true;
       }
     }
@@ -1240,6 +1323,8 @@
     const tier = bossTuning.tierRatios.filter((threshold) => ratio <= threshold).length;
     while (boss.tier < tier) {
       boss.tier += 1;
+      if (boss.kind === 'armor') startShake('partBreak');
+      startShake('phaseChange');
       burst(boss.x, boss.y, boss.color, 48);
       dropCoins(boss, economyTuning.partDrops, 42);
     }
@@ -1358,8 +1443,10 @@
       return;
     }
     burst(enemy.x, enemy.y, enemy.color, 20);
-    if (enemy.type === 'turret') dropCoins(enemy, economyTuning.partDrops, 32);
-    else if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
+    if (enemy.type === 'turret') {
+      startShake('partBreak');
+      dropCoins(enemy, economyTuning.partDrops, 32);
+    } else if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
     else dropCoins(enemy, [economyTuning.normalDrop + (enemy.rank ?? 0),
       enemy.type === 'gun' || enemy.type === 'heavy' ? economyTuning.gunHeavyDrop : economyTuning.commonDrop], 16);
     if (enemy.type === 'splitter' && inside(enemy, 0)) {
@@ -1435,6 +1522,7 @@
     damageArea(shot, (enemy) => Math.abs(enemy.x - x) < radius + enemy.radius ||
       enemy.parts?.some((part) => Math.abs(part.x - x) < radius + bossTuning.prism.partRadius));
     addEffect(shot, 'vertical', .28, { x, radius, height });
+    shakeWeapon(shot.spec, shot.enhanced, 'beam', Math.PI / 2);
     shot.life = 0;
   }
 
@@ -1487,7 +1575,6 @@
     game.particles = game.particles.filter((part) => part.life > 0);
     for (const effect of game.effects) effect.life -= dt;
     game.effects = game.effects.filter((effect) => effect.life > 0);
-    game.shake = Math.max(0, game.shake - dt);
     for (const label of game.hitLabels) {
       label.y -= 34 * dt;
       label.life -= dt;
@@ -1651,6 +1738,8 @@
   }
 
   function update(dt) {
+    for (const shake of game.shakes) shake.age += dt;
+    game.shakes = game.shakes.filter(({ age, profile }) => age < profile.duration);
     if (!game.practice) game.playTime += dt;
     if (game.transition) { updateTransition(dt); return; }
     const timed = !game.practice && !isBossPhase();
@@ -1673,6 +1762,7 @@
     updateEnemies(dt);
     if (game.player.hp === 0) {
       enterTransition('game-over');
+      startShake('playerDefeat');
       clearCombatProjectiles();
       const { x, y } = game.player;
       burst(x, y, game.main.spec.color, 54);
@@ -1711,14 +1801,24 @@
 
   function prepareBossDefeat(boss) {
     const { x, y, color, kind } = boss;
-    const center = { x, y, color, radius: 112 };
+    const timing = shakeTuning.defeatTiming[kind];
+    const finalBoss = game.phase === finalPhase;
     const parts = kind === 'prism' ? boss.parts :
       kind === 'fortress' ? [y - 86, y + 86, y - 39, y + 39].map((py) => ({ x: x - 24, y: py })) :
       Array.from({ length: 6 }, (_, i) => ({ x: x + 60 * Math.cos(i * Math.PI / 3), y: y + 60 * Math.sin(i * Math.PI / 3) }));
-    game.transition.defeat = { boss, parts, events: [
-      ...(kind === 'prism' ? [] : parts.map((part, i) => ({ ...part, color, radius: 42, at: kind === 'armor' ? .1 + i * .075 : .14 + i * .3 }))),
-      { ...center, at: kind === 'armor' ? .73 : kind === 'fortress' ? 1.4 : 1.05 },
-    ] };
+    const events = parts.map((part, i) => {
+      const at = timing.first + i * timing.interval;
+      const position = defeatPartPosition(boss, part, at);
+      return { ...position, color, radius: finalBoss ? 32 : 42, at, shake: 'bossBlast' };
+    });
+    events.push({ x, y, color, radius: finalBoss ? 158 : 112, at: timing.core, shake: finalBoss ? 'finalFinish' : 'bossFinish' });
+    game.transition.defeat = { boss, parts, events };
+  }
+
+  function defeatPartPosition(boss, part, time) {
+    const coreAt = shakeTuning.defeatTiming[boss.kind].core;
+    const scale = boss.kind === 'prism' ? Math.max(0, 1 - time / coreAt) : boss.kind === 'armor' ? 1 + time * 1.2 : 1;
+    return { x: boss.x + (part.x - boss.x) * scale, y: boss.y + (part.y - boss.y) * scale };
   }
 
   function updateTransition(dt) {
@@ -1735,10 +1835,10 @@
     } else if (kind === 'boss-defeat') {
       const events = transition.defeat.events;
       while (events.length && transition.time >= events[0].at) {
-        const { x, y, color, radius } = events.shift();
+        const { x, y, color, radius, shake } = events.shift();
         burst(x, y, color, radius > 90 ? 80 : 18);
         addEffect({ color }, 'blast', .6, { x, y, radius });
-        game.shake = radius > 90 ? .55 : .17;
+        startShake(shake);
         sound('break');
       }
     }
@@ -2401,16 +2501,16 @@
   function drawBossDefeat(transition) {
     const { boss, parts } = transition.defeat;
     const t = transition.time;
-    const blastAt = boss.kind === 'armor' ? .73 : boss.kind === 'fortress' ? 1.4 : 1.05;
-    if (t >= blastAt) return;
+    const timing = shakeTuning.defeatTiming[boss.kind];
+    if (t >= timing.core) return;
     const flash = Math.sin(t * 38) > .2 && !settings.reduced;
     const color = flash ? '#fff3ec' : boss.color;
     polygon(boss.x, boss.y, 30 + t * 9, boss.kind === 'fortress' ? 4 : 6, t * 2.7, color, '#503249');
     for (const [i, part] of parts.entries()) {
-      const vanish = boss.kind === 'armor' ? .1 + i * .075 : .14 + i * .3;
+      const vanish = timing.first + i * timing.interval;
       if (boss.kind !== 'prism' && t > vanish + .28) continue;
-      const pull = boss.kind === 'prism' ? Math.max(0, 1 - t / blastAt) : boss.kind === 'armor' ? 1 + t * 1.2 : 1;
-      polygon(boss.x + (part.x - boss.x) * pull, boss.y + (part.y - boss.y) * pull, 12, i % 2 ? 3 : 4, t * 4, color, '#4b2b37');
+      const { x, y } = defeatPartPosition(boss, part, t);
+      polygon(x, y, 12, i % 2 ? 3 : 4, t * 4, color, '#4b2b37');
     }
   }
 
@@ -2418,16 +2518,20 @@
     ctx.fillStyle = '#0b131c';
     ctx.fillRect(0, 0, width, height);
     ctx.save();
-    if (settings.shake && game.shake > 0) {
-      const amount = game.shake * 15;
-      ctx.translate(Math.sin(game.shake * 210) * amount, Math.cos(game.shake * 145) * amount);
-    }
+    const shake = screenShakeOffset();
+    ctx.translate(shake.x, shake.y);
     ctx.strokeStyle = '#16242e';
     ctx.lineWidth = 1;
     ctx.beginPath();
     const offset = game.time * 34 % 55;
-    for (let x = -offset; x < width; x += 55) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
-    for (let y = 28; y < height; y += 55) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
+    for (let x = -offset - 55; x < width + shakePadding; x += 55) {
+      ctx.moveTo(x, -shakePadding);
+      ctx.lineTo(x, height + shakePadding);
+    }
+    for (let y = 28 - 2 * 55; y < height + shakePadding; y += 55) {
+      ctx.moveTo(-shakePadding, y);
+      ctx.lineTo(width + shakePadding, y);
+    }
     ctx.stroke();
     if (game.shock > 0) {
       const progress = 1 - game.shock / .32;
@@ -2481,8 +2585,12 @@
     }
 
     if (game.transition?.kind !== 'game-over') drawPlayer();
-    if (settings.damage) drawHitLabels();
     ctx.restore();
+    if (settings.damage) {
+      ctx.save();
+      drawHitLabels();
+      ctx.restore();
+    }
     const transition = game.transition?.kind;
     if (transition === 'game-over' || transition === 'game-clear') {
       ctx.fillStyle = transition === 'game-over' ? `rgba(4, 7, 11, ${transitionProgress() * .73})` :

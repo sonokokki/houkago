@@ -163,8 +163,9 @@
   .guide-cover h1 { font-size: clamp(26px, 5vw, 52px); margin: 0; }
   .guide-cover canvas { width: 120px; }
   #guide-demo { background: #0b131c; }
-  #play[data-lesson="3"] #dodge { position: relative; outline: 2px solid var(--mint); outline-offset: 4px; }
-  #play[data-lesson="3"] #dodge::before { content: ''; position: absolute; inset: 50% auto auto calc(100% + 5px); width: 18px; height: 1px; background: var(--mint); }
+  #play[data-lesson="5"] #dodge { position: relative; outline: 2px solid var(--mint); outline-offset: 4px; }
+  #play[data-lesson="5"] #dodge::before { content: ''; position: absolute; inset: 50% auto auto calc(100% + 5px); width: 18px; height: 1px; background: var(--mint); }
+  #practice-weapon-states { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; }
   #ring-callout { margin-inline-start: 12px; color: var(--mint); white-space: nowrap; }
   .ring-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
   .ring-examples li { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); padding: 6px 8px; color: var(--ink); font-size: 12px; }
@@ -436,6 +437,7 @@
           <h1 id="practice-title"></h1>
           <div class="copy-block" id="practice-text"></div>
           <dl class="controls-list" id="practice-controls"><dt><kbd class="key" id="practice-keys"></kbd></dt><dd id="practice-action"></dd></dl>
+          <ul id="practice-weapon-states" aria-label="武器の状態" hidden></ul>
           <ul class="ring-examples" id="ring-examples" hidden>
             <li><span class="ring" aria-hidden="true"></span>回避可能</li>
             <li><span class="ring" style="--charge: 0%" aria-hidden="true"></span>回避直後</li>
@@ -777,12 +779,17 @@
       { path: new Path2D('M-29 -23L32 0L-29 23L-16 0Z'), fill: '#030509', stroke: '#b58aff', strokeWidth: 1.5 },
     ],
   };
+  const lessonPage = { move: 1, switch: 2, states: 3, enhanced: 4, dodge: 5, skill: 6, shop: 7 };
   const guide = [
     null,
     { title: '移動と自動攻撃', keys: 'WASD', action: '自機を移動',
       paragraphs: ['弾は自動で右へ飛びます。', '自機を動かして、標的と高さを合わせましょう。'] },
-    { title: '武器切替・サブ・強化攻撃', keys: 'J / K', action: '練習用の武器を切り替える',
-      paragraphs: ['メイン武器はCTが溜まるたびに、自動で強化攻撃を出します。', 'CTが溜まった別の武器に切り替えると、すぐに強化攻撃が出ます。', 'サブ枠があれば、最近メインで使った武器も自動で通常攻撃します。'] },
+    { title: '武器切替', keys: 'J / K', action: '練習用の武器を切り替える',
+      paragraphs: ['武器ごとに弾の飛び方が違います。速射砲と拡散砲を切り替えて、違いを見てみましょう。'] },
+    { title: '武器の状態', keys: 'J / K / L', action: '武器を切り替えて状態を確認',
+      paragraphs: ['MAINは通常攻撃と強化攻撃を行います。SUBは通常攻撃のみで、初期威力はメインの50%です。STANDBYは攻撃しません。', 'CTはどの状態でも溜まります。SUBには直近に使った武器が入り、サブ枠はショップで解放できます。'] },
+    { title: '強化攻撃', keys: 'J / K / L', action: 'CTが満タンの武器を選ぶ',
+      paragraphs: ['武器ごとにCTがあり、MAINのCTが満タンになると自動で強化攻撃が出ます。', 'CTが満タンの武器へ切り替えても即座に発動します。準備済みの拡散砲と誘導弾に順番に切り替えてみましょう。'] },
     { title: '回避', keys: 'SPACE', action: '回避して敵弾をすり抜ける',
       paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
     { title: 'SPと特殊スキル', keys: 'SHIFT / ENTER', action: 'スキルを選択 / 発動',
@@ -793,6 +800,10 @@
       paragraphs: ['通常戦4回ごとにボスが登場します。15フェイズ目のボスを倒すとクリアです。', 'クリア・ゲームオーバー・途中終了のいずれでも、残金を次の周回に持ち越します。', '装備と強化は周回ごとに初期化されます。戦闘中はEsc / Pで一時停止できます。'] },
   ];
   const finalGuidePage = guide.length - 1;
+
+  function weaponPractice(lesson) {
+    return lesson >= lessonPage.switch && lesson <= lessonPage.enhanced;
+  }
   const copyRate = [1, .85, .7];
   const foes = {
     straight: { hp: 22, speed: 125, radius: 15, contact: 10 },
@@ -1376,7 +1387,7 @@
     get(focusId).focus({ preventScroll: focusId === 'field' });
   }
 
-  function newGame(practice, weapon = weapons[0], lesson = practice ? 1 : 0) {
+  function newGame(practice, weapon = weapons[0], lesson = practice ? lessonPage.move : 0) {
     const main = weaponInstance(weapon);
     game = {
       practice, lesson, main, recent: [main], phase: 1, playTime: 0, barrier: false,
@@ -1389,13 +1400,12 @@
       player: { hp: tuning.hp },
     };
     game.loadout[pickupOrder[0]] = main;
-    if (lesson === 2) {
-      const sub = weaponInstance(weapons[1]);
-      game.loadout[pickupOrder[1]] = sub;
-      game.recent.push(sub);
+    if (weaponPractice(lesson) || lesson === lessonPage.skill) game.loadout[pickupOrder[1]] = weaponInstance(starterWeapons[1]);
+    if (lesson === lessonPage.states || lesson === lessonPage.enhanced) game.loadout[pickupOrder[2]] = weaponInstance(starterWeapons[2]);
+    if (lesson === lessonPage.states) {
+      game.recent.push(game.loadout[pickupOrder[1]]);
       game.upgrades.sub = 1;
     }
-    if (lesson === 4) game.loadout[pickupOrder[1]] = weaponInstance(weapons[1]);
     beginPhase();
   }
 
@@ -1433,9 +1443,10 @@
     Object.assign(player, { x: 120, y: height / 2, dodge: 0, dodgeDuration: 0, charge: dodgeCapacity(), immunity: 0, mirroredFor: 0 });
     for (const weapon of game.loadout.filter(Boolean)) {
       const ctLimit = enhancedCt(weapon);
-      Object.assign(weapon, { ctLimit, cooldown: practice && game.lesson === 2 ? 0 : ctLimit, fire: 0, burstLeft: 0, normalSource: null });
+      const readyForPractice = game.lesson === lessonPage.enhanced && weapon !== game.main;
+      Object.assign(weapon, { ctLimit, cooldown: readyForPractice ? 0 : ctLimit, fire: 0, burstLeft: 0, normalSource: null });
     }
-    if (game.lesson >= 3) game.nextWave = Infinity;
+    if (game.lesson >= lessonPage.dodge) game.nextWave = Infinity;
     game.practiceShot = 1.2;
     if (!practice) enterTransition(isBossPhase() ? 'warning' : 'ready');
     presentBattle();
@@ -1453,7 +1464,7 @@
 
   function presentPlayLayout(lesson, paused = false) {
     const guided = lesson > 0;
-    const interactive = guided && lesson <= 4;
+    const interactive = guided && lesson < lessonPage.shop;
     get('practice-info').hidden = get('practice-nav').hidden = !guided;
     get('controls-label').hidden = get('practice-controls').hidden = !interactive;
     get('battle-credit').hidden = get('extras').hidden = guided;
@@ -1462,11 +1473,12 @@
     get('guide-exit').hidden = !guided;
     get('guide-exit').classList.toggle('guide-control-reserved', !pausedRun);
     get('reset').classList.toggle('guide-control-reserved', !interactive);
-    get('weapon-hud').hidden = guided && lesson !== 2;
-    get('health').hidden = guided && lesson !== 3 && lesson !== 4;
-    get('special-hud').hidden = guided && lesson !== 4;
+    get('weapon-hud').hidden = guided && !weaponPractice(lesson);
+    get('practice-weapon-states').hidden = lesson !== lessonPage.states;
+    get('health').hidden = guided && (lesson < lessonPage.dodge || !interactive);
+    get('special-hud').hidden = guided && lesson !== lessonPage.skill;
     get('play').dataset.lesson = guided ? lesson : '';
-    get('ring-callout').hidden = get('ring-examples').hidden = lesson !== 3;
+    get('ring-callout').hidden = get('ring-examples').hidden = lesson !== lessonPage.dodge;
     get('play-layout').classList.toggle('guide-layout', guided);
     const aside = get('play-aside');
     aside.tabIndex = guided ? 0 : -1;
@@ -1801,7 +1813,7 @@
       const levelScale = betweenShots ? 1 : weaponTuning.normalIntervalScale[level - 1];
       weapon.fire += interval * levelScale * timingScale(weapon);
     }
-    if (normal > 0 && game.main.cooldown === 0 && (!game.practice || game.lesson === 2)) {
+    if (normal > 0 && game.main.cooldown === 0 && (!game.practice || weaponPractice(game.lesson))) {
       activateEnhanced([game.main]);
     }
     const repeats = game.repeats;
@@ -2061,12 +2073,12 @@
   }
 
   function updateEnemies(dt) {
-    if (game.lesson >= 3) {
+    if (game.lesson >= lessonPage.dodge) {
       game.practiceShot -= dt;
       if (game.practiceShot <= 0) {
         const origin = { x: width - 24, y: game.player.y };
-        aimedSalvo(origin, 275, 12, game.lesson === 4 ? 1 : 0, .045);
-        game.practiceShot += game.lesson === 4 ? 1.55 : 2.1;
+        aimedSalvo(origin, 275, 12, game.lesson === lessonPage.skill ? 1 : 0, .045);
+        game.practiceShot += game.lesson === lessonPage.skill ? 1.55 : 2.1;
       }
     }
     if (game.time >= game.transportAt) {
@@ -2901,6 +2913,7 @@
       }
     });
     get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
+    if (game.lesson === lessonPage.states) updatePracticeWeaponStates(subs);
     for (const slot of abilitySlots) {
       const id = slot.dataset.ability;
       const [, detail, , meter] = slot.children;
@@ -2923,6 +2936,21 @@
       bossBar.setAttribute('aria-valuenow', Math.round(bossHp));
     }
     renderBanner();
+  }
+
+  function updatePracticeWeaponStates(subs) {
+    const list = get('practice-weapon-states');
+    const labels = game.loadout.filter(Boolean).map((weapon) => {
+      const role = weapon === game.main ? 'MAIN' : subs.includes(weapon) ? 'SUB' : 'STANDBY';
+      return `${weapon.spec.name} / ${role}`;
+    });
+    if (labels.join('') !== list.textContent) {
+      list.replaceChildren(...labels.map((label) => {
+        const row = document.createElement('li');
+        row.textContent = label;
+        return row;
+      }));
+    }
   }
 
   function updateInventory() {
@@ -3029,7 +3057,7 @@
     }
     updateSpecials(dt);
     updatePlayer(dt);
-    if (!game.practice || game.lesson === 1 || game.lesson === 2 || game.boost > 0) updateWeapons(dt);
+    if (!game.practice || game.lesson < lessonPage.dodge || game.boost > 0) updateWeapons(dt);
     if (game.transition) return;
     updateEnemies(dt);
     if (game.player.hp === 0) {
@@ -4883,14 +4911,14 @@
     get('practice-title').textContent = lesson.title;
     renderParagraphs(get('practice-text'), lesson.paragraphs);
     guidePosition('practice-dots');
-    if (guidePage <= 4) {
+    if (guidePage < lessonPage.shop) {
       updateGuideControls();
       newGame(true, weapons[0], guidePage);
       return;
     }
     presentPlayLayout(guidePage);
     get('battle-banner').hidden = true;
-    get('guide-demo').setAttribute('aria-label', guidePage === 5 ?
+    get('guide-demo').setAttribute('aria-label', guidePage === lessonPage.shop ?
       '通貨を自機に引き寄せ、ショップで武器を強化し、所持品を確認する様子' :
       '通常戦からショップ、ボス戦へ進み、残金を次の周回に持ち越す流れ');
     guideDemoStart = performance.now();
@@ -4902,7 +4930,7 @@
     const target = get('guide-demo').getContext('2d');
     prepareCanvas(target, 560, 315);
     target.clearRect(0, 0, 560, 315);
-    if (guidePage === 5) drawShopLesson(target, seconds);
+    if (guidePage === lessonPage.shop) drawShopLesson(target, seconds);
     else drawRunLesson(target, seconds);
   }
 
@@ -5087,7 +5115,7 @@
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
     } else if (!game.paused && !game.transition && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
-      if ((game.practice && game.lesson !== 4) || (event.code === 'Enter' && document.activeElement.tagName === 'BUTTON')) return;
+      if ((game.practice && game.lesson !== lessonPage.skill) || (event.code === 'Enter' && document.activeElement.tagName === 'BUTTON')) return;
       event.preventDefault();
       if (event.repeat) return;
       if (event.code === 'Enter') useSkill();
@@ -5096,12 +5124,12 @@
         updateHud();
       }
     } else if (!game.paused && !game.transition && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
-      if (!event.repeat && (!game.practice || game.lesson === 2)) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
+      if (!event.repeat && (!game.practice || weaponPractice(game.lesson))) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
     } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
       if (event.code === 'Space' && document.activeElement.tagName === 'BUTTON') return;
       event.preventDefault();
       if (event.code === 'Space') {
-        if (!event.repeat && !game.transition && (!game.practice || game.lesson >= 3)) dodge();
+        if (!event.repeat && !game.transition && (!game.practice || game.lesson >= lessonPage.dodge)) dodge();
       } else keys.add(event.code);
     }
   });
@@ -5168,7 +5196,9 @@
     const touch = [
       null,
       { keys: '左スティック', action: '移動', paragraphs: ['左側に触れてスティックを倒すと自機が移動します。', '攻撃は自動です。敵や敵弾を避けながら移動してみましょう。'] },
-      { keys: '武器枠', action: '武器を切り替える', paragraphs: ['武器枠をタッチしてメイン武器を切り替えます。', 'サブ武器は自動で攻撃します。メイン武器のCTが溜まると強化攻撃が発動します。'] },
+      { keys: '武器枠', action: '武器を切り替える', paragraphs: ['武器枠をタッチして切り替えます。', ...lesson.paragraphs] },
+      { keys: '武器枠', action: '武器を切り替えて状態を確認', paragraphs: lesson.paragraphs },
+      { keys: '武器枠', action: 'CTが満タンの武器をタッチ', paragraphs: lesson.paragraphs },
       { keys: '回避', action: '回避を発動', paragraphs: ['回避ボタンをタッチすると、自機が回転して短時間無敵になります。', '左上のリングが満タンになると再び回避できます。敵弾をすり抜けるとSPを獲得します。'] },
       { keys: 'SPボタン', action: '特殊スキルを発動', paragraphs: ['敵弾を回避するとSPを獲得します。', 'HP回復・衝撃波・CT加速のボタンをタッチすると、必要なSPがある場合に直接発動します。'] },
     ][guidePage];
@@ -5186,7 +5216,7 @@
     gameShell.inert = portrait;
     touchZone.toggleAttribute('data-floating', settings.stick === 'floating');
     const active = mobileCombat();
-    const practiceWeapons = mobile && screen === 'play' && game.practice && game.lesson === 2;
+    const practiceWeapons = mobile && screen === 'play' && game.practice && weaponPractice(game.lesson);
     const weaponHud = get('weapon-hud');
     const mobileWeaponHud = get('guide-weapon-controls');
     if (practiceWeapons && weaponHud.parentElement !== mobileWeaponHud) mobileWeaponHud.append(weaponHud);
@@ -5196,7 +5226,7 @@
     const dodgeInField = screen === 'play' && game.practice;
     const dodgeAnchor = dodgeInField ? touchZone : get('slots');
     if (dodgeAnchor.nextElementSibling !== dodgeControl) dodgeAnchor.after(dodgeControl);
-    dodgeControl.hidden = !active || (dodgeInField && game.lesson < 3);
+    dodgeControl.hidden = !active || (dodgeInField && game.lesson < lessonPage.dodge);
     get('guide-resume-sheet').hidden = !mobile || !guideSuspended || portrait || document.hidden;
     syncFullscreenControl();
     updateMobileTargets();
@@ -5225,14 +5255,14 @@
   function updateMobileTargets() {
     const active = mobileCombat() && !game.transition;
     for (const [index, icon] of skillIcons.entries()) {
-      const usable = active && (!game.practice || game.lesson === 4);
+      const usable = active && (!game.practice || game.lesson === lessonPage.skill);
       icon.setAttribute('role', usable ? 'button' : 'img');
       icon.tabIndex = usable ? 0 : -1;
       if (usable) icon.setAttribute('aria-disabled', String(!skillReady(index)));
       else icon.removeAttribute('aria-disabled');
     }
     if (screen !== 'play') return;
-    const enabled = active && (!game.practice || game.lesson === 2);
+    const enabled = active && (!game.practice || weaponPractice(game.lesson));
     slots.forEach((slot, i) => {
       const weapon = game.loadout[i];
       const selectable = enabled && !!weapon;
@@ -5376,14 +5406,14 @@
     });
   }
 
-  bindFightControl(get('touch-dodge'), () => { if (!game.practice || game.lesson >= 3) dodge(); });
+  bindFightControl(get('touch-dodge'), () => { if (!game.practice || game.lesson >= lessonPage.dodge) dodge(); });
   skills.forEach((_, index) => bindFightControl(skillIcons[index], () => {
-    if ((game.practice && game.lesson !== 4) || !skillReady(index)) return;
+    if ((game.practice && game.lesson !== lessonPage.skill) || !skillReady(index)) return;
     game.skill = index;
     useSkill(index);
   }));
   slots.forEach((slot, index) => bindFightControl(slot, () => {
-    if (!game.practice || game.lesson === 2) switchWeapon(game.loadout[index]);
+    if (!game.practice || weaponPractice(game.lesson)) switchWeapon(game.loadout[index]);
   }));
 
   function swapShopWeapons(from, to) {

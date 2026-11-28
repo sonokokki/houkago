@@ -200,12 +200,33 @@
   const foes = {
     straight: { hp: 22, speed: 125, radius: 15, color: '#e7a978', contact: 10, sides: 3 },
     wave: { hp: 32, speed: 96, radius: 16, color: '#e592ab', contact: 12, sides: 4 },
-    gun: { hp: 55, speed: 110, radius: 20, color: '#ed827c', contact: 14, sides: 6 },
+    gun: { hp: 55, speed: 110, radius: 20, color: '#ed827c', contact: 14, sides: 6, firePeriod: 1.45 },
+    charger: { hp: 42, speed: 135, radius: 18, color: '#ee9679', contact: 16, sides: 3, rushSpeed: 310 },
+    fan: { hp: 64, speed: 100, radius: 21, color: '#f194a0', contact: 15, sides: 5, firePeriod: 2.05 },
+    heavy: { hp: 125, speed: 62, radius: 27, color: '#d6aa81', contact: 22, sides: 4 },
+    splitter: { hp: 54, speed: 93, radius: 21, color: '#d98fc4', contact: 14, sides: 6, split: 2 },
+    support: { hp: 45, speed: 64, radius: 18, color: '#adadf6', contact: 10, sides: 4, shield: .3, aura: 112 },
   };
+  const foeVariants = Object.fromEntries(Object.entries(foes).map(([type, base]) => [type, [
+    base,
+    { ...base, hp: Math.round(base.hp * 1.45), contact: base.contact + 4, speed: base.speed * 1.12, color: '#f2bc87',
+      firePeriod: (base.firePeriod ?? 0) * .85, rushSpeed: (base.rushSpeed ?? 0) * 1.14,
+      split: base.split ? base.split + 1 : 0, aura: base.aura ? base.aura + 12 : 0, shield: .38 },
+    { ...base, hp: Math.round(base.hp * 2.05), contact: base.contact + 7, speed: base.speed * 1.18, color: '#e28de6',
+      firePeriod: (base.firePeriod ?? 0) * .75, rushSpeed: (base.rushSpeed ?? 0) * 1.24,
+      split: base.split ? base.split + 1 : 0, aura: base.aura ? base.aura + 24 : 0, shield: .45 },
+  ]]));
+  // 出現開始区間、編隊の長さ、個体（種類・位置・待ち時間・侵入方向）。
   const formations = [
-    [['straight', .25, 0], ['straight', .5, .2], ['straight', .75, .4], ['straight', .5, 1.1]],
-    [['wave', .24, 0], ['wave', .73, .3], ['wave', .5, .9], ['straight', .8, 1.6]],
-    [['gun', .33, 0], ['gun', .7, .8], ['straight', .48, 1.5], ['straight', .52, 1.8]],
+    { sector: 0, duration: 3.5, entries: [['straight', .25, 0], ['straight', .5, .2], ['straight', .75, .4], ['straight', .5, 1.1]] },
+    { sector: 0, duration: 3.1, entries: [['wave', .24, 0], ['wave', .73, .3], ['wave', .5, .9], ['straight', .8, 1.6]] },
+    { sector: 0, duration: 3.8, entries: [['gun', .33, 0], ['gun', .7, .8], ['straight', .48, 1.5], ['straight', .52, 1.8]] },
+    { sector: 0, duration: 3.25, entries: [['straight', .26, 0], ['splitter', .5, .2], ['straight', .75, .4], ['splitter', .38, 1.4]] },
+    { sector: 1, duration: 3.45, entries: [['heavy', .33, 0], ['heavy', .62, .1], ['support', .5, .25], ['wave', .78, 1.1], ['wave', .22, 1.6]] },
+    { sector: 1, duration: 3.3, entries: [['fan', .27, 0], ['charger', .7, .2], ['splitter', .42, .4], ['charger', .84, 1.1, 'top']] },
+    { sector: 1, duration: 3.6, entries: [['straight', .22, 0], ['straight', .38, .15], ['straight', .55, .3], ['straight', .65, .45], ['gun', .75, .8], ['charger', .48, 1, 'left']] },
+    { sector: 2, duration: 3.5, entries: [['heavy', .38, 0], ['fan', .6, .3], ['support', .5, .4], ['splitter', .71, .6], ['gun', .81, .9, 'bottom'], ['charger', .68, 1.3, 'left']] },
+    { sector: 2, duration: 3.25, entries: [['fan', .41, 0], ['wave', .69, .24], ['wave', .2, .3], ['gun', .7, .85], ['charger', .52, 1.15, 'top'], ['charger', .59, 1.65, 'bottom']] },
   ];
   const phasesPerSector = 5;
   const phaseDurations = [45, 60, 75];
@@ -499,17 +520,85 @@
   }
 
   function addWave() {
-    const available = game.practice ? 1 : game.wave < 2 ? 2 : formations.length;
-    const formation = formations[Math.floor(Math.random() * available)];
-    game.queue = formation.map(([type, lane, delay]) => ({ type, lane, delay }));
-    game.nextWave = game.time + (game.practice ? 4.1 : random(3.4, 4.3) - .55 * sector() - .17 * ((game.phase - 1) % phasesPerSector));
+    const zone = sector();
+    const available = game.practice ? formations.slice(0, 1) : game.phase === 1 && game.wave < 2 ? formations.slice(0, 2) :
+      formations.filter((formation) => formation.sector <= zone);
+    const front = available.filter((formation) => formation.sector === zone);
+    const pool = zone > 0 && Math.random() < .66 ? front : available;
+    const formation = pool[Math.floor(Math.random() * pool.length)];
+    game.queue = formation.entries.map(([type, lane, delay, side = 'right']) => ({ type, lane, delay, side, rank: enemyRank(zone) }));
+    game.nextWave = game.time + (game.practice ? 4.1 : formation.duration + random(-.2, .35) - ((game.phase - 1) % phasesPerSector) * .10);
     game.wave += 1;
   }
 
-  function spawn(type, lane) {
-    const spec = foes[type];
-    const y = lane * height;
-    game.enemies.push({ ...spec, type, x: width + spec.radius, y, baseY: y, age: 0, fire: 1.4, drift: random(0, Math.PI * 2) });
+  function enemyRank(zone) {
+    if (game.practice || game.phase < 3) return 0;
+    const roll = Math.random();
+    if (zone === 2 && roll < .24) return 2;
+    return roll < [0.16, .34, .68][zone] ? 1 : 0;
+  }
+
+  function spawn({ type, lane, side, rank }) {
+    const { radius } = foeVariants[type][rank];
+    const entries = {
+      right: [width + radius, lane * height, -1, 0], left: [-radius, lane * height, 1, 0],
+      top: [lane * width, -radius, 0, 1], bottom: [lane * width, height + radius, 0, -1],
+    };
+    addEnemy(type, rank, ...entries[side]);
+  }
+
+  function addEnemy(type, rank, x, y, dx, dy, fragment = false) {
+    const enemy = { ...foeVariants[type][rank], type, rank, x, y, dx, dy, age: 0, fire: 1.4, drift: random(0, Math.PI * 2), stepIn: 0 };
+    if (fragment) {
+      enemy.hp *= .45;
+      enemy.radius = 9;
+      enemy.speed *= 1.45;
+      enemy.contact *= .65;
+      enemy.fragment = true;
+    }
+    game.enemies.push(enemy);
+    return enemy;
+  }
+
+  function moveEnemy(enemy, dt) {
+    const step = enemy.speed * dt;
+    if (enemy.type === 'wave') {
+      const sway = Math.cos(enemy.age * 4 + enemy.drift) * 176 * dt;
+      enemy.x -= enemy.dy * sway;
+      enemy.y += enemy.dx * sway;
+    }
+    enemy.x += step * enemy.dx;
+    enemy.y += step * enemy.dy;
+    enemy.stepIn += step;
+  }
+
+  function updateFoe(enemy, dt) {
+    if (enemy.type === 'charger') {
+      if (enemy.rush) {
+        enemy.x += Math.cos(enemy.rushAngle) * enemy.rushSpeed * dt;
+        enemy.y += Math.sin(enemy.rushAngle) * enemy.rushSpeed * dt;
+      } else if (enemy.stepIn < 120) {
+        moveEnemy(enemy, dt);
+      } else {
+        if (enemy.warning == null) {
+          enemy.warning = .66;
+          enemy.rushAngle = Math.atan2(game.player.y - enemy.y, game.player.x - enemy.x);
+        }
+        enemy.warning -= dt;
+        enemy.rush = enemy.warning <= 0;
+      }
+      return;
+    }
+    if (!enemy.firePeriod || enemy.stepIn < 185 || enemy.age > 8.6) {
+      moveEnemy(enemy, dt);
+      return;
+    }
+    enemy.fire -= dt;
+    if (enemy.fire <= 0) {
+      const fan = enemy.type === 'fan';
+      aimedSalvo(enemy, fan ? 195 : 215, 12 + enemy.rank * 3, fan ? 2 + enemy.rank : 0, .18);
+      enemy.fire += enemy.firePeriod;
+    }
   }
 
   function burst(x, y, color, count) {
@@ -554,7 +643,7 @@
     if (!isBossPhase() && game.time >= game.nextWave) addWave();
     for (const entry of game.queue) {
       entry.delay -= dt;
-      if (entry.delay <= 0) spawn(entry.type, entry.lane);
+      if (entry.delay <= 0) spawn(entry);
     }
     game.queue = game.queue.filter((entry) => entry.delay > 0);
 
@@ -565,20 +654,12 @@
       } else if (enemy.type === 'turret') {
         enemy.x = enemy.boss.x - 28;
         enemy.y = enemy.boss.y + enemy.offset;
-      } else if (enemy.type !== 'gun' || enemy.x > width * .76 || enemy.age > 8.4) {
-        if (enemy.type === 'wave') enemy.y = enemy.baseY + Math.sin(enemy.age * 4 + enemy.drift) * 44;
-        enemy.x -= enemy.speed * dt;
       } else {
-        enemy.fire -= dt;
-        if (enemy.fire <= 0) {
-          const angle = Math.atan2(game.player.y - enemy.y, game.player.x - enemy.x);
-          enemyShot(enemy, angle, 215, 12);
-          enemy.fire += 1.45;
-        }
+        updateFoe(enemy, dt);
       }
       if (hitsEnemy(game.player, enemy, 10)) damagePlayer(enemy.contact);
     }
-    game.enemies = game.enemies.filter((enemy) => enemy.x >= -enemy.radius);
+    game.enemies = game.enemies.filter((enemy) => enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50));
 
     for (const hazard of game.hazards) {
       hazard.x += hazard.vx * dt;
@@ -697,7 +778,14 @@
     }
     burst(enemy.x, enemy.y, enemy.color, 20);
     if (enemy.type === 'turret') dropCoins(enemy, [3, 3, 5, 5], 32);
-    else dropCoins(enemy, [1, enemy.type === 'gun' ? 5 : 2], 16);
+    else if (enemy.fragment) dropCoins(enemy, [1, 1], 8);
+    else dropCoins(enemy, [1 + (enemy.rank ?? 0), enemy.type === 'gun' || enemy.type === 'heavy' ? 5 : 2], 16);
+    if (enemy.type === 'splitter' && inside(enemy, 0)) {
+      for (let i = 0; i < enemy.split; i += 1) {
+        const offset = (i - (enemy.split - 1) / 2) * 24;
+        addEnemy('straight', 0, enemy.x - enemy.dy * offset, enemy.y + enemy.dx * offset, enemy.dx, enemy.dy, true);
+      }
+    }
   }
 
   function dropCoins(enemy, values, spread) {
@@ -733,7 +821,8 @@
   }
 
   function damageEnemy(enemy, amount, weapon) {
-    const dealt = Math.min(enemy.hp, amount);
+    const shield = game.enemies.find((other) => other !== enemy && other.type === 'support' && other.hp > 0 && distance(other, enemy) < other.aura);
+    const dealt = Math.min(enemy.hp, amount * (shield ? 1 - shield.shield : 1));
     if (weapon) weapon.damage += dealt;
     enemy.hp -= dealt;
     if (enemy.hp === 0) defeat(enemy);
@@ -1194,6 +1283,49 @@
     ctx.fillRect(x - 17, y + 24, 34 * hp / maxHp, 2);
   }
 
+  function drawIncoming() {
+    for (const { side, lane, delay } of game.queue) {
+      if (side === 'right' || delay > .65) continue;
+      const x = side === 'left' ? 18 : lane * width;
+      const y = side === 'left' ? lane * height : side === 'top' ? 18 : height - 18;
+      const angle = side === 'left' ? 0 : side === 'top' ? Math.PI / 2 : -Math.PI / 2;
+      ctx.globalAlpha = .55 + Math.sin(delay * 24) * .25;
+      polygon(x, y, 12, 3, angle, '#ffc38b', '#513127');
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFoe(enemy) {
+    const { x, y, age, radius, rank, sides, type } = enemy;
+    let color = enemy.color;
+    if (type === 'charger' && enemy.warning > 0) {
+      color = '#fff2b9';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(enemy.rushAngle) * width, y + Math.sin(enemy.rushAngle) * width);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#f5b28577';
+      ctx.setLineDash([8, 9]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (type === 'support') {
+      ctx.beginPath();
+      ctx.arc(x, y, enemy.aura, 0, Math.PI * 2);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#969fed52';
+      ctx.stroke();
+    }
+    const angle = Math.atan2(enemy.dy, enemy.dx) + (type === 'wave' ? age : 0);
+    polygon(x, y, radius, sides, angle, color, `${color}29`);
+    polygon(x, y, radius * .47, type === 'splitter' ? 3 : sides, -angle, color, '#18202b');
+    for (let i = 0; i < rank; i += 1) {
+      const offset = (i - (rank - 1) / 2) * 6;
+      ctx.fillStyle = color;
+      ctx.fillRect(x + offset - 1, y - 2, 2, 4);
+    }
+  }
+
   function draw() {
     ctx.fillStyle = '#0b131c';
     ctx.fillRect(0, 0, width, height);
@@ -1219,12 +1351,11 @@
       ctx.fillRect(part.x, part.y, 3, 3);
     }
     ctx.globalAlpha = 1;
+    drawIncoming();
     for (const enemy of game.enemies) {
       if (enemy.type === 'boss') { drawBoss(enemy); continue; }
       if (enemy.type === 'turret') { drawTurret(enemy); continue; }
-      const angle = Math.PI + (enemy.type === 'wave' ? enemy.age : 0);
-      polygon(enemy.x, enemy.y, enemy.radius, enemy.sides, angle, enemy.color, `${enemy.color}29`);
-      polygon(enemy.x, enemy.y, enemy.radius * .47, enemy.sides, -angle, enemy.color, '#18202b');
+      drawFoe(enemy);
     }
     for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
 

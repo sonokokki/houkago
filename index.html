@@ -390,7 +390,7 @@
     defeatTiming: {
       armor: { first: .10, interval: .075, core: .73 },
       fortress: { first: .14, interval: .30, core: 1.40 },
-      prism: { first: .18, interval: .13, core: 1.05 },
+      df: { cannon: .18, bridge: .8, armor: 1.4, hull: 2, interval: .13, core: 3 },
     },
   };
   const shakePadding = Math.ceil(Math.max(...Object.values(shakeTuning.caps)) * Math.max(...Object.values(shakeTuning.levels)));
@@ -462,10 +462,17 @@
       laser: { warning: 1, width: 60, damage: 15, duration: [2, 4, 3.5, 4], stagger: 1.8 },
       central: { count: 3, speed: 200, interval: .6, damage: 17, spacing: 8 },
     },
-    prism: { partRadius: 14, initialParts: 3, distanceBase: 40, distanceSwing: 34, distanceGrowth: 18,
-      pulseRate: 1, pulseGrowth: .2, spinRate: .65, spinGrowth: .16, aimDamage: 14, aimSpacing: .12,
-      addedRingDamage: 13, addedRingRate: .7, addedRingCount: 12, addedRingGrowth: 4, addedRingTurn: .21,
-      ringDamage: 15, ringRate: .86, ringCount: 12, ringGrowth: 6, ringTurn: .23 },
+    df: {
+      normal: [['B'], ['B', 'C', 'D'], ['C', 'D', 'E']], major: [['A'], [], ['A', 'F']], majorAfter: 1,
+      x: 650, y: 247.5, amplitude: 30, period: 8, scale: 1.5, svgCenter: [148, 112.6667],
+      armor: { x: 300, y: 247.5, horizontal: 130, vertical: 176, period: 8, transit: .5, contact: 20 },
+      A: { warning: 1.5, duration: 3.5, width: 150, damage: 25 },
+      B: { count: 7, speed: 210, interval: .75, damage: 18, spacing: 10 },
+      C: { speed: 190, interval: .65, damage: 14 },
+      D: { count: 3, speed: 200, interval: .12, damage: 14, turn: 150 },
+      E: { warning: 1.2, duration: 4, width: 60, damage: 15, outerY: [100, 395], middleY: 247.5, middleOffset: 2.5, middleDuration: 1.3 },
+      F: { cannonOffset: 1, fanCount: 4, spiralCount: 2 },
+    },
   };
   const skills = [
     { icon: '＋', name: 'HP回復', cost: 15 },
@@ -659,11 +666,11 @@
     guards: [[], ['straight', 'straight'], ['straight', 'gun', 'gun', 'straight']],
   };
   const finishingDuration = 10;
-  const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'game-over': 2.5, 'game-clear': 2.5 };
+  const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'final-defeat': 4, 'game-over': 2.5 };
   const bosses = [
     { kind: 'armor', name: '回転多層装甲', hp: 840, radius: 54, color: '#f18b96', contact: 19 },
     { kind: 'fortress', name: '大型要塞', hp: 1650, radius: 54, color: '#fac081', contact: 24, turrets: 250 },
-    { kind: 'prism', name: '分離幾何体', hp: 2900, radius: 50, color: '#e0a0ff', contact: 28, period: [1.9, 1.6, 1.25], shotSpeed: [200, 230, 250] },
+    { kind: 'df', name: '超弩級異形戦艦', hp: 2900, color: '#c1a4ff', contact: 28 },
   ];
   const finalPhase = bosses.length * phasesPerSector;
   const levelPower = (level) => weaponTuning.levelPower[level - 1];
@@ -908,9 +915,10 @@
     game.transition = null;
     if (isBossPhase()) {
       const spec = bosses[sector()];
-      game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: width + 100, y: height / 2, tier: 0,
-        fire: bossTuning.firstFireDelay, salvo: 0, attack: null, nextAttack: bossTuning.firstFireDelay, normalCount: 0, lastNormal: null };
-      if (spec.kind === 'prism') game.boss.parts = deployedParts(game.boss);
+      const entryX = spec.kind === 'df' ? width + 210 : width + 100;
+      game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: entryX, entryX, y: height / 2, tier: 0,
+        attack: null, nextAttack: bossTuning.firstFireDelay, normalCount: 0, lastNormal: null };
+      if (spec.kind === 'df') initializeDf(game.boss);
       game.enemies.push(game.boss);
       if (spec.turrets) {
         const turret = bossTuning.fortress;
@@ -1518,7 +1526,14 @@
       } else {
         updateFoe(enemy, dt);
       }
-      if (enemy.contact > 0 && hitsEnemy(game.player, enemy, tuning.contactRadius)) {
+      if (enemy.kind === 'df') {
+        if (dfBodyRegions.some((region) => polygonTouches(game.player, enemy, region, tuning.contactRadius))) {
+          damagePlayer(enemy.contact, game.player.x - enemy.x, game.player.y - enemy.y);
+        } else {
+          const part = enemy.armor.find((armor) => polygonTouches(game.player, armor, dfArmorRegion, tuning.contactRadius));
+          if (part) damagePlayer(bossTuning.df.armor.contact, game.player.x - part.x, game.player.y - part.y);
+        }
+      } else if (enemy.contact > 0 && hitsEnemy(game.player, enemy, tuning.contactRadius)) {
         damagePlayer(enemy.contact, game.player.x - enemy.x, game.player.y - enemy.y);
       }
     }
@@ -1570,22 +1585,87 @@
     for (let i = 0; i < count; i += 1) enemyShot(origin, (i + rotation) * Math.PI * 2 / count, speed, damage);
   }
 
-  function deployedParts(boss) {
-    const { tier, age } = boss;
-    const profile = bossTuning.prism;
-    const reach = profile.distanceBase + (profile.distanceSwing + tier * profile.distanceGrowth) *
-      (.5 + Math.sin(age * (profile.pulseRate + tier * profile.pulseGrowth)) * .5);
-    const parts = profile.initialParts + tier;
-    return Array.from({ length: parts }, (_, index) => {
-      const angle = age * (profile.spinRate + tier * profile.spinGrowth) + index * Math.PI * 2 / parts;
-      return { x: boss.x + reach * Math.cos(angle), y: boss.y + reach * Math.sin(angle), angle };
-    });
+  const dfHull = [[14,101],[60,122],[282,122],[269,174],[232,197],[80,197],[37,161]];
+  const dfBridge = [
+    [[60,122],[83,84],[271,84],[282,122]],
+    [[117,84],[140,48],[248,48],[271,84]],
+    [[156,48],[174,16],[220,16],[243,48]],
+  ];
+  const dfCannon = [[17,72],[59,53],[122,53],[146,76],[121,97],[59,97]];
+  const dfArmorHull = [[-52,0],[-38,-14],[36,-14],[52,0],[36,14],[-38,14]];
+  const dfArmorDocks = [[80, 210], [152, 210], [224, 210]];
+
+  function dfPoint(boss, [u, v]) {
+    const { svgCenter, scale } = bossTuning.df;
+    return { x: boss.x + (u - svgCenter[0]) * scale, y: boss.y + (v - svgCenter[1]) * scale };
+  }
+
+  function polygonRegion(points) {
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    return { points, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  }
+
+  const dfBodyRegions = [
+    [dfHull[0], dfHull[1], dfHull[6]], dfHull.slice(1), ...dfBridge, dfCannon,
+  ].map((shape) => polygonRegion(shape.map((vertex) => {
+    const { x, y } = dfPoint({ x: 0, y: 0 }, vertex);
+    return [x, y];
+  })));
+  const dfArmorRegion = polygonRegion(dfArmorHull);
+
+  function initializeDf(boss) {
+    boss.armor = dfArmorDocks.map((dock) => dfPoint(boss, dock));
+    boss.armorFlight = null;
+  }
+
+  function setDfArmorFlight(boss, returning) {
+    if (returning && !boss.armorFlight) return;
+    boss.armorFlight = { start: boss.age, from: boss.armor.map(({ x, y }) => ({ x, y })), returning };
+  }
+
+  function updateDfArmor(boss) {
+    const flight = boss.armorFlight;
+    const data = bossTuning.df.armor;
+    const elapsed = flight ? boss.age - flight.start : 0;
+    const mix = flight ? clamp(elapsed / data.transit, 0, 1) : 1;
+    for (let i = 0; i < boss.armor.length; i += 1) {
+      const part = boss.armor[i];
+      let destination = dfPoint(boss, dfArmorDocks[i]);
+      if (flight && !flight.returning) {
+        const angle = (elapsed / data.period + i / boss.armor.length) * Math.PI * 2;
+        destination = { x: data.x + data.horizontal * Math.cos(angle), y: data.y + data.vertical * Math.sin(angle) };
+      }
+      const origin = flight ? flight.from[i] : destination;
+      part.x = origin.x + (destination.x - origin.x) * mix;
+      part.y = origin.y + (destination.y - origin.y) * mix;
+    }
+    if (flight?.returning && mix === 1) boss.armorFlight = null;
+  }
+
+  function polygonTouches(point, origin, region, radius) {
+    const x = point.x - origin.x;
+    const y = point.y - origin.y;
+    if (x < region.minX - radius || x > region.maxX + radius || y < region.minY - radius || y > region.maxY + radius) return false;
+    let positive = false;
+    let negative = false;
+    for (let i = 0; i < region.points.length; i += 1) {
+      const [ax, ay] = region.points[i];
+      const [bx, by] = region.points[(i + 1) % region.points.length];
+      const side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      positive ||= side > 0;
+      negative ||= side < 0;
+      if (radius > 0 && segmentDistanceSquared(point, origin.x + ax, origin.y + ay, origin.x + bx, origin.y + by) < radius ** 2) return true;
+    }
+    return !(positive && negative);
   }
 
   function hitsEnemy(point, enemy, radius) {
-    if (distance(point, enemy) < enemy.radius + radius) return true;
-    return enemy.kind === 'prism' && enemy.parts.some((part) => distance(point, part) < bossTuning.prism.partRadius + radius);
+    if (enemy.kind !== 'df') return distance(point, enemy) < enemy.radius + radius;
+    return dfBodyRegions.some((region) => polygonTouches(point, enemy, region, radius)) ||
+      enemy.armor.some((part) => polygonTouches(point, part, dfArmorRegion, radius));
   }
+
 
   function bossTurrets(boss) {
     return game.enemies.filter((enemy) => enemy.type === 'turret' && enemy.boss === boss && enemy.hp > 0);
@@ -1664,6 +1744,38 @@
     });
   }
 
+  function startDfAttack(boss, attack, profile) {
+    const { id } = attack;
+    const cannon = () => dfPoint(boss, [26, 75]);
+    if (id === 'A' || id === 'F') addBossBeam(attack, profile.A, cannon, id === 'F' ? profile.F.cannonOffset : 0);
+    if (id === 'B' || id === 'F') {
+      const { interval, spacing, ...fan } = profile.B;
+      if (id === 'F') fan.count = profile.F.fanCount;
+      addBossFire(attack, interval, () => {
+        for (const port of [[26, 75], [99, 104], [88, 153]]) {
+          bossFan(dfPoint(boss, port), Math.PI, { ...fan, spacing: radians(spacing) });
+        }
+      });
+    }
+    if (id === 'C') {
+      const { speed, damage, interval } = profile.C;
+      if (boss.tier === 1) setDfArmorFlight(boss, false);
+      addBossFire(attack, interval, () => {
+        for (const part of boss.armor) aimedSalvo(part, speed, damage, 0, 0);
+      });
+    }
+    if (id === 'D' || id === 'F') {
+      const { interval, speed, damage, turn } = profile.D;
+      const count = id === 'F' ? profile.F.spiralCount : profile.D.count;
+      addBossFire(attack, interval, (at) => ringSalvo(dfPoint(boss, [195, 58]), speed, damage, count, at * turn * count / 360));
+    }
+    if (id === 'E') {
+      const { outerY, middleY, middleOffset, middleDuration, ...laser } = profile.E;
+      for (const y of outerY) addBossBeam(attack, laser, () => ({ x: boss.x, y }));
+      addBossBeam(attack, { ...laser, duration: middleDuration }, () => ({ x: boss.x, y: middleY }), laser.warning + middleOffset);
+    }
+  }
+
   function chooseBossAttack(boss, profile) {
     let normal = profile.normal[boss.tier];
     let major = profile.major[boss.tier];
@@ -1678,7 +1790,8 @@
     const attack = { id, major: useMajor, start: boss.nextAttack, duration: useMajor ? 0 : bossTuning.normalDuration, streams: [], beams: [] };
     boss.attack = attack;
     if (boss.kind === 'armor') startArmorAttack(boss, attack, profile);
-    else startFortressAttack(boss, attack, profile);
+    else if (boss.kind === 'fortress') startFortressAttack(boss, attack, profile);
+    else startDfAttack(boss, attack, profile);
     if (useMajor) boss.normalCount = 0;
     else {
       boss.lastNormal = id;
@@ -1700,6 +1813,7 @@
       }
     }
     if (elapsed + 1e-9 >= attack.duration) {
+      if (boss.kind === 'df' && attack.id === 'C' && boss.tier === 1) setDfArmorFlight(boss, true);
       boss.nextAttack = attack.start + attack.duration + (attack.major ? bossTuning.majorRest : bossTuning.normalRest);
       boss.attack = null;
     }
@@ -1739,6 +1853,14 @@
 
   function updateBoss(boss, dt) {
     const { tier } = boss;
+    if (boss.kind === 'df') {
+      const profile = bossTuning.df;
+      boss.x = profile.x;
+      boss.y = profile.y + profile.amplitude * Math.sin(boss.age * Math.PI * 2 / profile.period);
+      updateDfArmor(boss);
+      runBossAttack(boss, profile);
+      return;
+    }
     boss.x = Math.max(width * bossTuning.anchor, boss.x - dt * bossTuning.arrivalSpeed);
     const movement = boss.kind === 'fortress' ? 'fortress' : 'other';
     const amplitude = bossTuning.amplitude[movement] + (movement === 'other' ? tier * bossTuning.amplitude.perTier : 0);
@@ -1749,24 +1871,7 @@
         turret.y = boss.y + turret.offset;
       }
     }
-    if (boss.kind !== 'prism') {
-      runBossAttack(boss, bossTuning[boss.kind]);
-      return;
-    }
-    boss.parts = deployedParts(boss);
-    boss.fire -= dt;
-    if (boss.fire > 0) return;
-    const speed = boss.shotSpeed[tier];
-    const profile = bossTuning.prism;
-    if (boss.salvo % 2 === 1) {
-      for (const part of boss.parts) aimedSalvo(part, speed, profile.aimDamage, tier === 2 ? 1 : 0, profile.aimSpacing);
-      if (tier > 0) ringSalvo(boss, speed * profile.addedRingRate, profile.addedRingDamage,
-        profile.addedRingCount + tier * profile.addedRingGrowth, boss.salvo * profile.addedRingTurn);
-    } else {
-      ringSalvo(boss, speed * profile.ringRate, profile.ringDamage, profile.ringCount + tier * profile.ringGrowth, boss.salvo * profile.ringTurn);
-    }
-    boss.salvo += 1;
-    boss.fire += boss.period[tier];
+    runBossAttack(boss, bossTuning[boss.kind]);
   }
 
 
@@ -1778,6 +1883,7 @@
     boss.nextAttack = boss.age;
     boss.normalCount = 0;
     boss.lastNormal = null;
+    if (boss.kind === 'df' && tier === 2 && (!boss.armorFlight || boss.armorFlight.returning)) setDfArmorFlight(boss, false);
     while (boss.tier < tier) {
       boss.tier += 1;
       if (boss.kind === 'armor') startShake('partBreak');
@@ -1832,16 +1938,50 @@
     return point.x + dx >= shot.x ? Math.max(shot.x, point.x - dx) : Infinity;
   }
 
+  function polygonForwardContactX(shot, origin, region, padding) {
+    const y = shot.y - origin.y;
+    if (y < region.minY - padding || y > region.maxY + padding || shot.x > origin.x + region.maxX + padding) return Infinity;
+    if (polygonTouches(shot, origin, region, padding)) return shot.x;
+    let contact = Infinity;
+    for (let i = 0; i < region.points.length; i += 1) {
+      const [ax, ay] = region.points[i];
+      const [bx, by] = region.points[(i + 1) % region.points.length];
+      contact = Math.min(contact, forwardContactX(shot, { x: origin.x + ax, y: origin.y + ay }, padding));
+      const dx = bx - ax, dy = by - ay;
+      if (!dy) continue;
+      const shift = padding / Math.hypot(dx, dy);
+      for (const side of [-1, 1]) {
+        const t = (y - ay - dx * shift * side) / dy;
+        if (t < 0 || t > 1) continue;
+        const x = origin.x + ax + dx * t - dy * shift * side;
+        if (x >= shot.x) contact = Math.min(contact, x);
+      }
+    }
+    return contact;
+  }
+
+  function enemyForwardContactX(shot, enemy, padding) {
+    if (enemy.kind !== 'df') return forwardContactX(shot, enemy, enemy.radius + padding);
+    let contact = Infinity;
+    for (const region of dfBodyRegions) contact = Math.min(contact, polygonForwardContactX(shot, enemy, region, padding));
+    for (const part of enemy.armor) contact = Math.min(contact, polygonForwardContactX(shot, part, dfArmorRegion, padding));
+    return contact;
+  }
+
+  function hitsEnemyColumn(enemy, x, radius) {
+    if (enemy.kind !== 'df') return Math.abs(enemy.x - x) < radius + enemy.radius;
+    const overlaps = (origin, region) => x + radius > origin.x + region.minX && x - radius < origin.x + region.maxX;
+    return dfBodyRegions.some((region) => overlaps(enemy, region)) ||
+      enemy.armor.some((part) => overlaps(part, dfArmorRegion));
+  }
+
   function firstStraightChainHit(shot, endX) {
     let target = null;
     let x = endX;
     const padding = weaponTuning.projectileRadius;
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || !inside(enemy, 0)) continue;
-      let contact = forwardContactX(shot, enemy, enemy.radius + padding);
-      for (const part of enemy.parts ?? []) {
-        contact = Math.min(contact, forwardContactX(shot, part, bossTuning.prism.partRadius + padding));
-      }
+      const contact = enemyForwardContactX(shot, enemy, padding);
       if (contact <= endX && (!target || contact < x)) {
         target = enemy;
         x = contact;
@@ -1905,7 +2045,8 @@
   function defeat(enemy) {
     game.kills += 1;
     if (enemy.type === 'boss') {
-      enterTransition('boss-defeat');
+      enemy.attack = null;
+      enterTransition(enemy.kind === 'df' ? 'final-defeat' : 'boss-defeat');
       prepareBossDefeat(enemy);
       dropCoins(enemy, economyTuning.bossDrops.map((value) => value + sector()), 72);
       for (const part of game.enemies) {
@@ -1989,13 +2130,9 @@
   function verticalAim(shot) {
     const { speed, seedRadius } = weaponTuning.vertical;
     let x = clamp(shot.x + shot.life * speed, shot.x, width);
-    const take = (point, radius) => {
-      x = Math.min(x, forwardContactX(shot, point, radius));
-    };
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0) continue;
-      take(enemy, enemy.radius + seedRadius);
-      enemy.parts?.forEach((part) => take(part, bossTuning.prism.partRadius + seedRadius));
+      x = Math.min(x, enemyForwardContactX(shot, enemy, seedRadius));
     }
     return { x, seconds: (x - shot.x) / speed };
   }
@@ -2008,8 +2145,7 @@
       const start = Math.max(shot.origin, shot.x - shot.length);
       damageArea(shot, (enemy) => {
         if (shot.hits.has(enemy)) return false;
-        const intersect = (target, pad) => Math.hypot(clamp(target.x, start, shot.x) - target.x, shot.y - target.y) < shot.radius + pad;
-        if (!intersect(enemy, enemy.radius) && !enemy.parts?.some((part) => intersect(part, bossTuning.prism.partRadius))) return false;
+        if (enemyForwardContactX({ x: start, y: shot.y }, enemy, shot.radius) > shot.x) return false;
         shot.hits.add(enemy);
         return true;
       });
@@ -2020,8 +2156,7 @@
     if (!hit && shot.life > 0 && shot.x < width) return;
     const x = Math.min(shot.x, width - 2);
     const radius = profile.radius[Number(shot.enhanced)] + (shot.level - 1) * profile.growth;
-    damageArea(shot, (enemy) => Math.abs(enemy.x - x) < radius + enemy.radius ||
-      enemy.parts?.some((part) => Math.abs(part.x - x) < radius + bossTuning.prism.partRadius));
+    damageArea(shot, (enemy) => hitsEnemyColumn(enemy, x, radius));
     addEffect(shot, 'lightColumn', weaponVisuals.vertical.beam[Number(shot.enhanced)], { x, radius, height, enhanced: shot.enhanced });
     shakeWeapon(shot.spec, shot.enhanced, 'beam', Math.PI / 2);
     shot.life = 0;
@@ -2300,7 +2435,7 @@
   function enterTransition(kind) {
     game.transition = { kind, time: 0, duration: transitionDurations[kind] };
     renderBanner();
-    if (['ready', 'warning', 'clear', 'game-clear'].includes(kind)) sound('signal');
+    if (['ready', 'warning', 'clear'].includes(kind)) sound('signal');
   }
 
   function clearCombatProjectiles() {
@@ -2315,22 +2450,34 @@
   function prepareBossDefeat(boss) {
     const { x, y, color, kind } = boss;
     const timing = shakeTuning.defeatTiming[kind];
-    const finalBoss = game.phase === finalPhase;
-    const parts = kind === 'prism' ? boss.parts :
-      kind === 'fortress' ? [y - 86, y + 86, y - 39, y + 39].map((py) => ({ x: x - 24, y: py })) :
+    if (kind === 'df') {
+      const event = (point, at, radius, shake = 'bossBlast') => ({ ...point, at, radius, color, shake });
+      const events = [
+        event(dfPoint(boss, [69, 75]), timing.cannon, 46),
+        event(dfPoint(boss, [195, 58]), timing.bridge, 70),
+        ...boss.armor.map((part) => event(part, timing.armor, 40)),
+      ];
+      for (let i = 0; timing.hull + i * timing.interval < timing.core; i += 1) {
+        const svgX = 94 + i * 22, svgY = i % 2 ? 164 : 146;
+        events.push(event(dfPoint(boss, [svgX, svgY]), timing.hull + i * timing.interval, 44));
+      }
+      events.push(event({ x, y }, timing.core, 158, 'finalFinish'));
+      game.transition.defeat = { boss, events };
+      return;
+    }
+    const parts = kind === 'fortress' ? [y - 86, y + 86, y - 39, y + 39].map((py) => ({ x: x - 24, y: py })) :
       Array.from({ length: 6 }, (_, i) => ({ x: x + 60 * Math.cos(i * Math.PI / 3), y: y + 60 * Math.sin(i * Math.PI / 3) }));
     const events = parts.map((part, i) => {
       const at = timing.first + i * timing.interval;
       const position = defeatPartPosition(boss, part, at);
-      return { ...position, color, radius: finalBoss ? 32 : 42, at, shake: 'bossBlast' };
+      return { ...position, color, radius: 42, at, shake: 'bossBlast' };
     });
-    events.push({ x, y, color, radius: finalBoss ? 158 : 112, at: timing.core, shake: finalBoss ? 'finalFinish' : 'bossFinish' });
+    events.push({ x, y, color, radius: 112, at: timing.core, shake: 'bossFinish' });
     game.transition.defeat = { boss, parts, events };
   }
 
   function defeatPartPosition(boss, part, time) {
-    const coreAt = shakeTuning.defeatTiming[boss.kind].core;
-    const scale = boss.kind === 'prism' ? Math.max(0, 1 - time / coreAt) : boss.kind === 'armor' ? 1 + time * 1.2 : 1;
+    const scale = boss.kind === 'armor' ? 1 + time * 1.2 : 1;
     return { x: boss.x + (part.x - boss.x) * scale, y: boss.y + (part.y - boss.y) * scale };
   }
 
@@ -2341,30 +2488,27 @@
     if (kind === 'ready' || kind === 'warning') movePlayer(dt);
     if (kind === 'warning') {
       const boss = game.boss;
-      const progress = transitionProgress();
-      boss.x = width + 100 - (width + 100 - width * bossTuning.anchor) * (1 - (1 - progress) ** 2);
-      if (boss.kind === 'prism') boss.parts = deployedParts(boss);
+      const destination = boss.kind === 'df' ? bossTuning.df.x : width * bossTuning.anchor;
+      boss.x = Math.max(destination, boss.entryX - bossTuning.arrivalSpeed * transition.time);
+      if (boss.kind === 'df') updateDfArmor(boss);
       for (const part of game.enemies) if (part.type === 'turret') part.x = boss.x - bossTuning.fortress.turretX;
-    } else if (kind === 'boss-defeat') {
+    } else if (kind === 'boss-defeat' || kind === 'final-defeat') {
       const events = transition.defeat.events;
       while (events.length && transition.time >= events[0].at) {
         const { x, y, color, radius, shake } = events.shift();
         burst(x, y, color, radius > 90 ? 80 : 18);
         addEffect({ color }, 'blast', .6, { x, y, radius });
         startShake(shake);
-        sound('break');
+        sound(shake === 'finalFinish' ? 'signal' : 'break');
       }
     }
-    if (kind !== 'game-over') updateCoins(dt, kind === 'clear' || kind === 'boss-defeat');
+    if (kind !== 'game-over') updateCoins(dt, kind === 'clear' || kind === 'boss-defeat' || kind === 'final-defeat');
     else updateVisuals(dt);
     updateHud();
     if (transition.time < transition.duration) return;
     game.transition = null;
     if (kind === 'ready' || kind === 'warning') {
       updateHud();
-    } else if (kind === 'boss-defeat' && game.phase === finalPhase) {
-      settleCoins();
-      enterTransition('game-clear');
     } else {
       finish(kind !== 'game-over');
     }
@@ -2378,8 +2522,8 @@
       warning: ['BOSS APPROACHING', 'WARNING'],
       clear: [`PHASE ${phaseLabel()}`, 'CLEAR'],
       'game-over': ['', 'GAME OVER'],
-      'game-clear': ['', 'GAME CLEAR'],
     };
+    if (kind === 'final-defeat' && game.transition.time >= shakeTuning.defeatTiming.df.core) labels[kind] = ['', 'GAME CLEAR'];
     const banner = get('battle-banner');
     banner.hidden = !(kind in labels);
     if (banner.hidden) return;
@@ -3536,9 +3680,84 @@
   const armorPlate = new Path2D('M-23 -48L-32 -66L-18 -80H18L32 -66L23 -48Z');
   const armorPlateDetail = new Path2D('M-15 -63H15');
 
+  function polygonPath(points) {
+    const path = new Path2D();
+    path.moveTo(...points[0]);
+    for (const [x, y] of points.slice(1)) path.lineTo(x, y);
+    path.closePath();
+    return path;
+  }
+
+  const dfArt = {
+    hull: polygonPath(dfHull), bridge: dfBridge.map(polygonPath), cannon: polygonPath(dfCannon), armor: polygonPath(dfArmorHull),
+    recess: new Path2D('M68 138H268L244 181H89Z'),
+    spine: new Path2D('M88 153H248'),
+    vents: new Path2D('M99 104H267M149 66H249'),
+    muzzle: new Path2D('M26 75H127'),
+    hub: new Path2D('M181 56L195 39L209 56L195 73Z'),
+    tail: new Path2D('M272 130L294 137V166L265 179Z'),
+  };
+
+  function drawDf(boss, defeatedAt = -1) {
+    const timing = shakeTuning.defeatTiming.df;
+    if (defeatedAt >= timing.core) return;
+    const { scale, svgCenter } = bossTuning.df;
+    const { x, y, tier, age, color } = boss;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.translate(-svgCenter[0], -svgCenter[1]);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = '#21182e';
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.fill(dfArt.hull); ctx.stroke(dfArt.hull);
+    ctx.fillStyle = '#090d17'; ctx.fill(dfArt.recess); ctx.stroke(dfArt.recess);
+    ctx.fillStyle = '#b58aff66'; ctx.fill(dfArt.tail); ctx.stroke(dfArt.tail);
+    ctx.strokeStyle = tier === 2 ? '#f3dfff' : '#b58aff';
+    ctx.lineWidth = tier === 2 ? 12 : 7;
+    ctx.stroke(dfArt.spine);
+    if (defeatedAt < timing.bridge) {
+      ctx.fillStyle = '#21182e';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      for (const shape of dfArt.bridge) { ctx.fill(shape); ctx.stroke(shape); }
+      ctx.setLineDash([12, 6]);
+      ctx.lineWidth = 4;
+      ctx.stroke(dfArt.vents);
+      ctx.beginPath();
+      ctx.ellipse(195, 58, tier === 2 ? 83 : 66, tier === 2 ? 55 : 44, radians(-28), 0, Math.PI * 2);
+      ctx.setLineDash([68, 13, 36, 10]);
+      ctx.lineDashOffset = -age * 48;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#eadbff';
+      ctx.fill(dfArt.hub);
+    }
+    if (defeatedAt < timing.cannon) {
+      ctx.fillStyle = '#39264d'; ctx.fill(dfArt.cannon);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = color; ctx.stroke(dfArt.cannon);
+      ctx.strokeStyle = '#eadbff'; ctx.lineWidth = 5; ctx.stroke(dfArt.muzzle);
+    }
+    ctx.restore();
+    if (defeatedAt < timing.armor) {
+      for (const part of boss.armor) {
+        ctx.save();
+        ctx.translate(part.x, part.y);
+        ctx.strokeStyle = color;
+        ctx.fillStyle = '#39264d';
+        ctx.lineWidth = 2;
+        ctx.fill(dfArt.armor); ctx.stroke(dfArt.armor);
+        ctx.restore();
+      }
+    }
+  }
+
   function drawBoss(boss) {
-    const { x, y, age, tier, fire, color } = boss;
-    const wait = boss.kind === 'prism' ? fire : boss.nextAttack - age;
+    if (boss.kind === 'df') { drawDf(boss); return; }
+    const { x, y, age, tier, color } = boss;
+    const wait = boss.nextAttack - age;
     const charge = boss.attack ? 0 : clamp(1 - wait / .38, 0, 1);
     const rim = charge > 0 ? '#ffd1ce' : color;
     if (boss.kind === 'fortress') {
@@ -3550,20 +3769,6 @@
         ctx.fillRect(x - 26, y - offset, 53 - i * 10, 3);
         ctx.fillRect(x - 26, y + offset, 53 - i * 10, 3);
       }
-      return;
-    }
-    if (boss.kind === 'prism') {
-      for (const part of boss.parts) {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(part.x, part.y);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#755689';
-        ctx.stroke();
-        polygon(part.x, part.y, 14 + charge * 3, 4, part.angle, rim, '#432657');
-      }
-      polygon(x, y, 40 + charge * 4, 6, age * -.8, rim, '#392344');
-      polygon(x, y, 19, 3, age * 1.2, '#f5d8ff', '#895bb0');
       return;
     }
     const plates = armorPlateCounts[tier];
@@ -3714,7 +3919,7 @@
     polygon(boss.x, boss.y, 30 + t * 9, boss.kind === 'fortress' ? 4 : 6, t * 2.7, color, '#503249');
     for (const [i, part] of parts.entries()) {
       const vanish = timing.first + i * timing.interval;
-      if (boss.kind !== 'prism' && t > vanish + .28) continue;
+      if (t > vanish + .28) continue;
       const { x, y } = defeatPartPosition(boss, part, t);
       polygon(x, y, 12, i % 2 ? 3 : 4, t * 4, color, '#4b2b37');
     }
@@ -3756,11 +3961,13 @@
     ctx.globalAlpha = 1;
     drawIncoming();
     for (const enemy of game.enemies) {
+      if (enemy.hp <= 0) continue;
       if (enemy.type === 'boss') { drawBoss(enemy); continue; }
       if (enemy.type === 'turret') { drawTurret(enemy); continue; }
       drawFoe(enemy);
     }
     if (game.transition?.kind === 'boss-defeat') drawBossDefeat(game.transition);
+    if (game.transition?.kind === 'final-defeat') drawDf(game.transition.defeat.boss, game.transition.time);
     for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
 
     ctx.lineCap = 'round';
@@ -3799,9 +4006,9 @@
       ctx.restore();
     }
     const transition = game.transition?.kind;
-    if (transition === 'game-over' || transition === 'game-clear') {
+    if (transition === 'game-over' || (transition === 'final-defeat' && game.transition.time >= shakeTuning.defeatTiming.df.core)) {
       ctx.fillStyle = transition === 'game-over' ? `rgba(4, 7, 11, ${transitionProgress() * .73})` :
-        `rgba(180, 247, 224, ${(1 - transitionProgress()) * (settings.reduced ? .08 : .29)})`;
+        `rgba(180, 247, 224, ${(game.transition.duration - game.transition.time) * (settings.reduced ? .08 : .29)})`;
       ctx.fillRect(0, 0, width, height);
     }
 

@@ -47,6 +47,8 @@
   .credits { color: var(--gold); font-size: 19px; display: block; margin: 5px 0 20px; }
   .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 12px; }
   .slots.abilities { grid-template-columns: repeat(2, 1fr); }
+  .buff-icons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .buff-icon { border: 1px solid #544878; background: #251e37; color: #d8c7ff; padding: 3px 6px; font: 13px ui-monospace, monospace; }
   .slot { height: 49px; display: grid; padding: 4px; color: var(--muted); background: #0f181f; border: 1px solid var(--line); font-size: 10px; }
   .slot.active { border: 2px solid var(--weapon); padding: 3px; }
   .slot.sub { border-color: #729bd3; }
@@ -128,7 +130,7 @@
         <p id="weapon-name"></p>
         <div id="extras" hidden>
           <span class="label">ABILITIES</span><div class="slots abilities" id="ability-slots"></div>
-          <div id="buff" hidden><span class="label">BUFFS</span><p>◇ バリア</p></div>
+          <div id="buff" hidden><span class="label">BUFFS</span><div class="buff-icons" id="buff-icons"></div></div>
         </div>
       </aside>
     </div>
@@ -175,6 +177,7 @@
   // 試遊用の未確定性能値。操作や進行の確認後に調整する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, magnet: 65 };
   const specialTuning = { maxSp: 100, grazeSp: 5, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
+  const abilityBuffTime = 3;
   const skills = [
     { icon: '＋', name: 'HP回復', cost: 15 },
     { icon: '◉', name: '衝撃波', cost: 15 },
@@ -257,12 +260,31 @@
     { id: 'autoSp', name: 'SP自動獲得', text: '戦闘中に1SPを獲得する間隔', max: 3, price: 10, step: -1 },
     { id: 'refrain', name: 'REFRAIN', text: '強化攻撃時に21%の確率で0.5秒後に再発動する。再発動から連鎖することもある', max: 1, price: 25 },
     { id: 'resonance', name: '共鳴', text: '強化攻撃時に他武器のCTを蓄積', max: 3, price: 13, step: 4 },
+    { id: 'ecstasy', name: 'ECSTASY', text: '被弾するたびにフェイズ終了まで火力を加算', max: 3, price: 13, step: 5 },
+    { id: 'zanshin', name: '残心', text: '回避終了後の火力を増加', max: 3, price: 12, step: 12 },
+    { id: 'rage', name: '逆上', text: '被弾後の火力を増加', max: 3, price: 11, step: 15 },
   ];
   const consumables = [
     { id: 'heal', name: 'HP回復', text: '購入時に最大HPの15%を回復', price: 7 },
     { id: 'barrier', name: 'バリア', text: '次のフェイズ中の被ダメージを10%軽減', price: 8 },
   ];
   const abilitySpecs = Object.fromEntries(abilities.map((item) => [item.id, item]));
+  const buffIcons = [
+    { icon: '◇', name: 'バリア', active: () => game.barrier },
+    { icon: 'ϟ', name: 'CT加速', active: () => game.boost > 0 },
+    { icon: '△', name: '残心', active: () => game.zanshin > 0 },
+    { icon: '▲', name: '逆上', active: () => game.rage > 0 },
+    { icon: '✧', name: 'ECSTASY', active: () => game.ecstasy > 0 },
+  ].map(({ icon, name, active }) => {
+    const node = document.createElement('span');
+    node.className = 'buff-icon';
+    node.textContent = icon;
+    node.title = name;
+    node.setAttribute('role', 'img');
+    node.setAttribute('aria-label', name);
+    get('buff-icons').append(node);
+    return { node, active };
+  });
   const abilitySlots = Array.from({ length: 4 }, () => {
     const slot = document.createElement('div');
     slot.className = 'slot';
@@ -324,6 +346,7 @@
     Object.assign(game, { paused: false, time: 0, nextWave: 0, wave: 0 });
     for (const key of ['volleys', 'repeats', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue']) game[key] = [];
     game.boost = 0;
+    resetAbilityBuffs();
     game.shock = 0;
     game.autoSp = 0;
     game.boss = null;
@@ -363,6 +386,19 @@
 
   function abilityEffect(id) {
     return (game.abilities.get(id) ?? 0) * (abilitySpecs[id].step ?? 1);
+  }
+
+  function resetAbilityBuffs() {
+    game.ecstasy = 0;
+    game.zanshin = 0;
+    game.rage = 0;
+  }
+
+  function damageMultiplier() {
+    const up = game.upgrades.damage * basics[1].step;
+    const zanshin = game.zanshin > 0 ? abilityEffect('zanshin') : 0;
+    const rage = game.rage > 0 ? abilityEffect('rage') : 0;
+    return 1 + (up + game.ecstasy + zanshin + rage) / 100;
   }
 
   function maxHp() {
@@ -425,7 +461,7 @@
     const { x, y } = game.player;
     const { spec, level } = weapon;
     const angles = volleyAngles(spec, level, enhanced);
-    const damage = spec.damage * levelPower(level) * (1 + game.upgrades.damage * basics[1].step / 100) * multiplier * (enhanced ? 1.8 : 1);
+    const damage = spec.damage * levelPower(level) * damageMultiplier() * multiplier * (enhanced ? 1.8 : 1);
     angles.forEach((angle, i) => {
       game.shots.push({ weapon, damage, enhanced, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
     });
@@ -510,6 +546,8 @@
 
   function updateSpecials(dt) {
     game.shock = Math.max(0, game.shock - dt);
+    game.zanshin = Math.max(0, game.zanshin - dt);
+    game.rage = Math.max(0, game.rage - dt);
     if (!game.abilities.has('autoSp')) return;
     game.autoSp += dt;
     const interval = 6 + abilityEffect('autoSp');
@@ -625,6 +663,7 @@
     const speed = tuning.speed * (p.dodge > 0 ? 1 + abilityEffect('dash') / 100 : 1);
     p.x = clamp(p.x + dx / length * speed * dt, 18, width - 22);
     p.y = clamp(p.y + dy / length * speed * dt, 18, height - 18);
+    if (p.dodge > 0 && p.dodge <= dt && game.abilities.has('zanshin')) game.zanshin = abilityBuffTime;
     p.dodge = Math.max(0, p.dodge - dt);
     p.immunity = Math.max(0, p.immunity - dt);
     p.charge = Math.min(dodgeCapacity(), p.charge + dt * (1 + abilityEffect('dodgeCt') / 100) / tuning.dodgeRecharge);
@@ -635,6 +674,8 @@
     if (game.practice || p.immunity > 0 || p.dodge > 0) return false;
     p.hp = Math.max(0, p.hp - amount * (game.barrier ? .9 : 1));
     p.immunity = tuning.hitImmunity + abilityEffect('immunity');
+    game.ecstasy += abilityEffect('ecstasy');
+    if (game.abilities.has('rage')) game.rage = abilityBuffTime;
     burst(p.x, p.y, '#ff9585', 16);
     return true;
   }
@@ -900,7 +941,13 @@
       }
     });
     get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
-    get('buff').hidden = !game.barrier;
+    let hasBuff = false;
+    for (const { node, active } of buffIcons) {
+      const visible = active();
+      node.hidden = !visible;
+      hasBuff ||= visible;
+    }
+    get('buff').hidden = !hasBuff;
     if (game.boss) {
       const bossHp = Math.max(0, game.boss.hp);
       get('boss-hp').firstElementChild.style.transform = `scaleX(${bossHp / game.boss.maxHp})`;
@@ -937,6 +984,8 @@
     if (clear) {
       for (const coin of game.coins) awardCredit(coin.value);
       game.barrier = false;
+      game.boost = 0;
+      resetAbilityBuffs();
       if (game.phase < finalPhase) return openShop();
     }
     carry = game.credits;
@@ -965,8 +1014,8 @@
     }
     game.time = timed ? Math.min(phaseTime, game.time + dt) : game.time + dt;
     if (timed && game.time >= phaseTime) return finish(true);
-    updatePlayer(dt);
     updateSpecials(dt);
+    updatePlayer(dt);
     updateWeapons(dt);
     updateEnemies(dt);
     if (game.player.hp === 0) return finish(false);
@@ -1089,6 +1138,7 @@
       subCt: [100, '%'], standbyCt: [100, '%'], dodgeCt: [100, '%'], credit: [100, '%'],
       dodgeTime: [tuning.dodgeTime, '秒'], immunity: [tuning.hitImmunity, '秒'],
       resonance: [0, '%'],
+      ecstasy: [0, '%'], zanshin: [0, '%'], rage: [0, '%'],
     };
     if (item.id === 'autoSp') return level === 0 ? `${item.text} ${showNext ? '5秒' : '—'}` :
       `${item.text} ${6 - level}秒${showNext ? ` → ${5 - level}秒` : ''}`;
@@ -1097,7 +1147,8 @@
     const [base, suffix] = scale;
     const cap = item.id === 'subPower' ? 100 : Infinity;
     const format = (lv) => formatValue(Math.min(cap, base + lv * item.step), suffix);
-    return `${item.text} ${format(level)}${showNext ? ` → ${format(level + 1)}` : ''}`;
+    const duration = item.id === 'zanshin' || item.id === 'rage' ? `（${abilityBuffTime}秒）` : '';
+    return `${item.text} ${format(level)}${showNext ? ` → ${format(level + 1)}` : ''}${duration}`;
   }
 
   function renderPreview() {

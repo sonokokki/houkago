@@ -244,7 +244,6 @@
             <h2>SETTINGS</h2>
             <div class="settings-list">
               <label>MASTER <input type="range" id="set-master" min="0" max="100"><output id="value-master"></output></label>
-              <label>BGM <input type="range" id="set-bgm" min="0" max="100"><output id="value-bgm"></output></label>
               <label>SE <input type="range" id="set-se" min="0" max="100"><output id="value-se"></output></label>
               <label>画面揺れ <select id="set-shake"><option value="off">OFF</option><option value="weak">弱</option><option value="standard" selected>標準</option><option value="strong">強</option></select></label>
               <label>エフェクト軽減 <input type="checkbox" id="set-reduced"></label>
@@ -753,61 +752,373 @@
   let starterChoices = [];
   let selectedStarter = 0;
   let starterPreviewStart = 0;
-  const settings = { master: .65, bgm: .42, se: .75, shake: 'standard', reduced: false, damage: true };
-  const audio = { context: null, beat: 0, next: 0 };
-  const musicNotes = [52, 59, 55, 62, 48, 55, 52, 59, 50, 57, 53, 60, 47, 54, 50, 57];
+  const settings = { master: .65, se: .75, shake: 'standard', reduced: false, damage: true };
+  const audio = { context: null, failed: false, buffers: new Map(), active: [], last: new Map() };
+  const audioTuning = {
+    voices: 12, replaceFade: .01, peak: .9, rate: 44100,
+    compressor: { threshold: -18, ratio: 4, attack: .003, release: .12 },
+    normal: { interval: .08, gain: .07, subGain: .035 }, enhanced: { interval: .04, gain: .18 },
+  };
+  const bossIntro = { duration: 4, warning: 1, fillStart: 1.65, fillEnd: 3.55, pulseRate: 30, pulseCount: 57 };
+
+  function layer(wave, pitch, length, gain, options = {}) {
+    const [from, to = from] = Array.isArray(pitch) ? pitch : [pitch];
+    return { wave, from, to, length, gain, at: 0, ...options };
+  }
+
+  const sine = (pitch, length, gain, options) => layer('sine', pitch, length, gain, options);
+  const triangle = (pitch, length, gain, options) => layer('triangle', pitch, length, gain, options);
+  const saw = (pitch, length, gain, options) => layer('sawtooth', pitch, length, gain, options);
+  const noise = (pitch, length, gain, options) => layer('noise', pitch, length, gain, options);
+  const cue = (gain, interval, priority, layers, ui = false) => ({ gain, interval, priority, layers, ui });
+  const notes = (pitches, spacing, duration, cutoff, gains = []) => pitches.map((pitch, i) =>
+    triangle(pitch, duration, gains[i] ?? .5, { at: i * spacing, cutoff }));
+
+  const seCues = {
+    hit: cue(.24, .10, 3, [
+      saw([245, 92], .23, .62, { cutoff: 650, attack: .006 }),
+      sine([122, 46], .25, .4, { cutoff: 500, attack: .006 }),
+      noise([650, 210], .09, .32, { attack: .008 }),
+    ]),
+    dodge: cue(.12, .10, 2, [
+      noise([1250, 430], .23, 1.15, { attack: .0437 }),
+      sine([190, 90], .13, .12, { attack: .018 }),
+    ]),
+    graze: cue(.10, .10, 2, [
+      triangle(440, .065, .42, { cutoff: 1800, attack: .013 }),
+      triangle(660, .12, .48, { at: .065, cutoff: 1800, attack: .018 }),
+    ]),
+    kill: cue(.09, .08, 1, [
+      noise([950, 250], .15, .95, { q: .7, attack: .012 }),
+      sine([230, 100], .14, .38, { cutoff: 1400, attack: .009 }),
+    ]),
+    part: cue(.20, .10, 3, [
+      saw([190, 65], .28, .55, { cutoff: 650 }), sine([100, 40], .32, .65, { cutoff: 500 }),
+      noise([850, 140], .29, 1.05),
+    ]),
+    phaseChange: cue(.23, .10, 3, [
+      saw([95, 190], .60, .65, { cutoff: 650, attack: .07 }),
+      triangle([142, 285], .48, .35, { at: .12, cutoff: 900 }),
+      noise([600, 160], .35, .65, { at: .2, q: .7, attack: .06 }),
+    ]),
+    warning: cue(.20, .10, 3, [
+      ...[0, .48].flatMap((at) => [
+        triangle([145, 290], .42, .58, { at, cutoff: 1000, attack: .05, release: .12 }),
+        sine([290, 580], .36, .15, { at: at + .04, cutoff: 1300, attack: .025, release: .08 }),
+      ]),
+      sine(110, .9, .22, { cutoff: 600, attack: .06, release: .2 }),
+    ]),
+    bossFill: cue(.12, .10, 3, Array.from({ length: bossIntro.pulseCount }, (_, i) => {
+      const period = 1 / bossIntro.pulseRate;
+      return layer('pulse', i % 2 ? 485 : 370, period, 1, { at: i * period, cutoff: 1700, attack: period * .2, release: period * .3 });
+    })),
+    beamWarning: cue(.13, .10, 2, [
+      triangle([115, 230], .65, .65, { cutoff: 700, attack: .06 }),
+      sine([172, 345], .55, .24, { at: .10, cutoff: 900, attack: .04 }),
+    ]),
+    beamStart: cue(.22, .10, 2, [noise([1300, 350], .35, .75, { attack: .035 }), triangle([320, 110], .32, .60)]),
+    bossFinish: cue(.32, .10, 3, [
+      sine([100, 30], .85, .95, { cutoff: 400 }), saw([160, 45], .60, .48, { cutoff: 500 }),
+      noise([900, 95], .85, 1.2, { q: .5, attack: .025 }),
+      noise([450, 90], .55, .6, { at: .13, q: .55, attack: .035 }),
+    ]),
+    coin: cue(.06, .10, 1, notes([380, 570, 380], .025, .025, 1300, [.58, .48, .35]).map((part) => ({ ...part, attack: .006 }))),
+    buy: cue(.12, .08, 1, notes([523, 784], .065, .10, 1500), true),
+    ui: cue(.07, .06, 1, [sine([520, 390], .045, .65)], true),
+    reroll: cue(.07, .06, 1, notes([330, 440, 550], .04, .05, 1500), true),
+    heal: cue(.15, .10, 2, [
+      sine([260, 520], .28, .65, { cutoff: 1000, attack: .045 }),
+      sine([390, 780], .25, .24, { at: .06, cutoff: 1200, attack: .04 }),
+    ]),
+    shock: cue(.24, .10, 2, [
+      saw([155, 45], .40, .6, { cutoff: 600 }), sine([95, 32], .42, .75, { cutoff: 450 }),
+      noise([800, 140], .38, .8, { q: .55, attack: .025 }),
+    ]),
+    boost: cue(.18, .10, 2, [
+      ...[120, 145, 180, 230, 300, 390].map((pitch, i) => saw([pitch, pitch * 1.2], .09, .5,
+        { at: [0, .1, .18, .24, .285, .32][i], cutoff: 700 })),
+      sine([90, 180], .38, .3, { cutoff: 500 }),
+    ]),
+    start: cue(.13, .10, 2, [
+      triangle([165, 330], .25, .6, { cutoff: 950 }), sine([110, 220], .25, .35, { cutoff: 700 }),
+    ]),
+    clear: cue(.16, .10, 2, [...notes([220, 330, 440], .12, .20, 1100), sine(220, .22, .25, { at: .24, cutoff: 1100 })]),
+    gameOver: cue(.22, .10, 3, notes([330, 262, 196, 131], .14, .17, 1000)),
+  };
+
+  function repeatLayers(layers, count, interval) {
+    return Array.from({ length: count }, (_, i) => layers.map((part) => ({ ...part, at: part.at + i * interval }))).flat();
+  }
+
+  function scaleLayers(layers, pitch, gain) {
+    return layers.map((part) => ({ ...part, from: part.from * pitch, to: part.to * pitch, gain: part.gain * gain }));
+  }
+
+  function rapidLayers(enhanced) {
+    const duration = enhanced ? .07 : .06;
+    const base = [
+      saw([320, 135], duration, .5, { cutoff: 900, attack: .005 }),
+      sine([160, 67.5], duration, .36, { cutoff: 1700, attack: .005 }),
+    ];
+    return enhanced ? [
+      ...scaleLayers(base, .82, 1.25),
+      triangle([190, 80], .065, .28, { cutoff: 700, attack: .005 }),
+      noise([950, 350], .06, .35, { attack: .005 }),
+    ] : base;
+  }
+
+  function spreadLayers(enhanced) {
+    const base = [
+      saw([230, 95], .14, .6, { cutoff: 650, attack: .006 }),
+      sine([115, 48], .13, .4, { cutoff: 500, attack: .006 }),
+      noise([750, 230], .14, .55, { attack: .009 }),
+    ];
+    return enhanced ? [
+      ...scaleLayers(base, .80, 1.25),
+      sine([140, 60], .13, .42, { cutoff: 600, attack: .006 }),
+      noise([1200, 300], .14, .25, { attack: .009 }),
+    ] : base;
+  }
+
+  const otherWeaponLayers = {
+    homing: (boosted) => [
+      saw([300, 720], boosted ? .22 : .12, .48),
+      sine([440, 860], .09, .16, { at: .025 }),
+      ...(boosted ? [saw([250, 540], .19, .35, { at: .075 }), saw([340, 760], .18, .3, { at: .15 })] : []),
+    ],
+    slash: (boosted) => [
+      noise([1900, 350], boosted ? .16 : .13, .85, { q: .6, attack: .025 }),
+      triangle([270, 100], .11, .25),
+    ],
+    blast: (boosted) => [
+      noise([850, 100], boosted ? .48 : .24, 1.1, { q: .5 }),
+      saw([155, 42], boosted ? .43 : .22, .8),
+      ...(boosted ? [sine([80, 35], .38, .55, { cutoff: 400 })] : []),
+    ],
+    vertical: (boosted) => [
+      noise([1200, 430], boosted ? .28 : .15, .48),
+      saw([220, 690], boosted ? .30 : .16, .65),
+      ...(boosted ? [triangle([140, 350], .27, .4)] : []),
+    ],
+    laser: (boosted) => [
+      saw([840, 210], boosted ? .32 : .12, .55),
+      triangle([420, 105], boosted ? .34 : .14, .32),
+      ...(boosted ? [noise([1100, 350], .30, .48), sine([160, 65], .35, .5)] : []),
+    ],
+    chain: (boosted) => [
+      noise([2100, 500], boosted ? .13 : .075, .85, { q: 1.1, attack: .005 }),
+      saw([310, 90], .105, .62),
+      ...(boosted ? [sine([145, 48], .19, .5)] : []),
+    ],
+    stigma: (boosted) => [
+      saw([520, 125], boosted ? .6 : .34, .52),
+      triangle([370, 90], boosted ? .45 : .26, .3, { at: .045 }),
+      noise([1100, 180], boosted ? .5 : .3, .4, { q: .8, attack: .07 }),
+      ...(boosted ? [sine([100, 48], .5, .5)] : []),
+    ],
+    punish: (boosted) => [
+      saw([560, 140], .12, .6), noise([1550, 400], .13, .65),
+      ...(boosted ? [.055, .11].flatMap((at) =>
+        [saw([480, 120], .12, .4, { at }), noise([1200, 350], .12, .4, { at })]) : []),
+    ],
+    sword: (boosted, delay) => [
+      noise([1700, 400], .19, .9, { q: .7, attack: .035 }), sine([380, 150], .16, .25),
+      ...(boosted ? [noise([2200, 300], .25, 1.15, { at: delay, attack: .035 }), sine([260, 70], .24, .55, { at: delay })] : []),
+    ],
+  };
+
+  const weaponSounds = new Map();
+
+  function weaponSound(weapon, source, enhanced, secondary) {
+    const { spec, level } = source;
+    const id = spec.id;
+    const repeated = id === 'rapid' || (enhanced && (id === 'spread' || id === 'slash'));
+    const count = repeated ? volleyCount(spec, level, enhanced) : 1;
+    const delay = enhanced ? spec.special.delay ?? 0 : id === 'rapid' ? weaponTuning.burstInterval * timingScale(weapon) : 0;
+    const key = [id, Number(enhanced), count, delay].join(':');
+    if (!weaponSounds.has(key)) {
+      let layers;
+      if (id === 'rapid') layers = rapidLayers(enhanced);
+      else if (id === 'spread') layers = spreadLayers(enhanced);
+      else {
+        layers = otherWeaponLayers[id](enhanced, delay).map((part) => ({
+          ...part,
+          cutoff: part.cutoff ?? (id === 'sword' ? 1700 : 750),
+          attack: Math.min(part.attack ?? (part.wave === 'noise' ? .015 : .008), part.length * .3),
+        }));
+        layers = scaleLayers(layers, (id === 'sword' ? 1 : .72) * (enhanced ? .84 : 1), enhanced ? 1.22 : 1);
+      }
+      weaponSounds.set(key, repeatLayers(layers, count, delay));
+    }
+    const mode = enhanced ? 'enhanced' : 'normal';
+    const config = audioTuning[mode];
+    playSound(key, 'weapon:' + mode, cue(secondary ? config.subGain : config.gain, config.interval,
+      enhanced ? 2 : 1, weaponSounds.get(key)));
+  }
 
   function startAudio() {
-    if (!window.AudioContext) return;
-    if (!audio.context) {
-      audio.context = new AudioContext();
-      audio.master = audio.context.createGain();
-      audio.bgm = audio.context.createGain();
-      audio.se = audio.context.createGain();
-      audio.master.connect(audio.context.destination);
-      audio.bgm.connect(audio.master);
-      audio.se.connect(audio.master);
-      updateAudioLevels();
+    if (audio.failed || !window.AudioContext || !window.OfflineAudioContext) return;
+    try {
+      if (!audio.context) {
+        const context = new AudioContext();
+        audio.context = context;
+        audio.master = context.createGain();
+        audio.se = context.createGain();
+        const compressor = context.createDynamicsCompressor();
+        for (const [parameter, value] of Object.entries(audioTuning.compressor)) compressor[parameter].value = value;
+        const limiter = context.createWaveShaper();
+        limiter.curve = Float32Array.from({ length: 2001 }, (_, i) => clamp(i / 1000 - 1, -audioTuning.peak, audioTuning.peak));
+        audio.se.connect(audio.master).connect(compressor).connect(limiter).connect(context.destination);
+        updateAudioLevels();
+        for (const name of ['ui', 'start', 'warning', 'bossFill']) prepareSound(name, seCues[name].layers);
+      }
+      if (audio.context.state === 'suspended') audio.context.resume().catch(() => {});
+    } catch {
+      audio.failed = true;
     }
-    if (audio.context.state === 'suspended') audio.context.resume().catch(() => {});
   }
 
   function updateAudioLevels() {
-    if (!audio.context) return;
-    for (const channel of ['master', 'bgm', 'se']) audio[channel].gain.value = settings[channel];
+    if (!audio.context || audio.failed) return;
+    for (const name of ['master', 'se']) audio[name].gain.value = settings[name];
   }
 
-  function tone(channel, frequency, duration, volume, start = audio.context.currentTime) {
-    const oscillator = audio.context.createOscillator();
-    const envelope = audio.context.createGain();
-    oscillator.type = 'triangle';
-    oscillator.frequency.value = frequency;
-    envelope.gain.setValueAtTime(.001, start);
-    envelope.gain.exponentialRampToValueAtTime(volume, start + .024);
-    envelope.gain.exponentialRampToValueAtTime(.001, start + duration);
-    oscillator.connect(envelope).connect(audio[channel]);
-    oscillator.start(start);
-    oscillator.stop(start + duration);
+  function addAudioLayer(context, part) {
+    const end = part.at + part.length;
+    const envelope = context.createGain();
+    const attack = clamp(part.attack ?? (part.wave === 'noise' ? .015 : .012), .005, part.length - .01);
+    const decay = Math.max(.01, part.release ?? part.length - attack);
+    envelope.gain.setValueAtTime(0, part.at);
+    envelope.gain.linearRampToValueAtTime(part.gain, part.at + attack);
+    envelope.gain.setValueAtTime(part.gain, Math.max(part.at + attack, end - decay));
+    envelope.gain.exponentialRampToValueAtTime(Math.min(.001, part.gain * .01), end);
+    envelope.connect(context.destination);
+
+    const isNoise = part.wave === 'noise';
+    const source = isNoise ? context.createBufferSource() : context.createOscillator();
+    const frequency = isNoise ? context.createBiquadFilter() : source;
+    if (isNoise) {
+      if (!audio.noise) {
+        const buffer = context.createBuffer(1, audioTuning.rate, audioTuning.rate);
+        let seed = 1234567;
+        const samples = buffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i += 1) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          samples[i] = seed / 2147483648 - 1;
+        }
+        audio.noise = buffer;
+      }
+      source.buffer = audio.noise;
+      frequency.type = 'bandpass';
+      frequency.Q.value = part.q ?? .65;
+      source.connect(frequency).connect(envelope);
+    } else {
+      if (part.wave === 'pulse') {
+        const harmonics = Float32Array.from({ length: 32 }, (_, i) => i ? 2 * Math.sin(Math.PI * i * .25) / (Math.PI * i) : 0);
+        source.setPeriodicWave(context.createPeriodicWave(harmonics, new Float32Array(32)));
+      } else source.type = part.wave;
+      const cutoff = part.cutoff ?? (part.wave === 'sawtooth' || part.wave === 'square' ? 2200 : 1500);
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.value = .3;
+      filter.frequency.value = cutoff;
+      source.connect(filter).connect(envelope);
+    }
+    frequency.frequency.setValueAtTime(part.from, part.at);
+    frequency.frequency.exponentialRampToValueAtTime(part.to, end);
+    source.start(part.at);
+    source.stop(end);
   }
 
-  function sound(name) {
-    if (!audio.context) return;
-    const cues = { hit: [138, .11, .13], buy: [660, .13, .13], break: [88, .25, .2], signal: [352, .13, .12] };
-    tone('se', ...cues[name]);
-    if (name === 'buy') tone('se', 880, .16, .11, audio.context.currentTime + .07);
+  function prepareSound(key, layers) {
+    if (!audio.buffers.has(key)) {
+      const render = async () => {
+        const length = Math.max(...layers.map((part) => part.at + part.length));
+        const offline = new OfflineAudioContext(1, Math.ceil(length * audioTuning.rate), audioTuning.rate);
+        for (const part of layers) addAudioLayer(offline, part);
+        const buffer = await offline.startRendering();
+        const samples = buffer.getChannelData(0);
+        let peak = 0;
+        for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+        if (peak > 0) for (let i = 0; i < samples.length; i += 1) samples[i] /= peak;
+        return buffer;
+      };
+      audio.buffers.set(key, render().catch(() => null));
+    }
+    return audio.buffers.get(key);
   }
 
-  function updateMusic() {
-    if (audio.context?.state !== 'running' || settings.master === 0 || settings.bgm === 0) return;
-    const inRun = screen === 'shop' || (screen === 'play' && !game.practice && !game.paused);
-    if (!inRun || audio.context.currentTime < audio.next) return;
-    const note = musicNotes[audio.beat % musicNotes.length];
-    tone('bgm', 440 * 2 ** ((note - 69) / 12), .29, .095);
-    audio.beat += 1;
-    audio.next = audio.context.currentTime + .34;
+  function releaseSound(voice, fade) {
+    const index = audio.active.indexOf(voice);
+    if (index !== -1) audio.active.splice(index, 1);
+    voice.cancelled = true;
+    if (!voice.source) return;
+    if (!voice.started) {
+      voice.source.disconnect();
+      voice.gain.disconnect();
+      return;
+    }
+    const now = audio.context.currentTime;
+    voice.gain.gain.cancelScheduledValues(now);
+    if (fade) {
+      voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+      voice.gain.gain.linearRampToValueAtTime(0, now + fade);
+    }
+    voice.source.stop(now + fade);
   }
 
-  for (const channel of ['master', 'bgm', 'se']) {
+  function stopCombatSounds() {
+    for (const voice of [...audio.active]) if (!voice.ui) releaseSound(voice, 0);
+  }
+
+  function playSound(key, group, profile, offsetAt = null) {
+    if (!audio.context || audio.failed) return;
+    const now = audio.context.currentTime;
+    if (!offsetAt && now - (audio.last.get(group) ?? -Infinity) < profile.interval) return;
+    if (audio.active.length >= audioTuning.voices) {
+      const replace = audio.active.find((voice) => voice.priority < profile.priority);
+      if (!replace) return;
+      releaseSound(replace, audioTuning.replaceFade);
+    }
+    const voice = { ui: profile.ui, priority: profile.priority, cancelled: false };
+    audio.active.push(voice);
+    audio.last.set(group, now);
+    prepareSound(key, profile.layers).then((buffer) => {
+      if (voice.cancelled) return;
+      const offset = offsetAt ? offsetAt() : audio.context.currentTime - now;
+      if (!buffer || offset < 0 || offset >= buffer.duration) {
+        releaseSound(voice, 0);
+        return;
+      }
+      const source = audio.context.createBufferSource();
+      const gain = audio.context.createGain();
+      voice.source = source;
+      voice.gain = gain;
+      gain.gain.value = profile.gain;
+      source.buffer = buffer;
+      source.connect(gain).connect(audio.se);
+      source.onended = () => {
+        const index = audio.active.indexOf(voice);
+        if (index !== -1) audio.active.splice(index, 1);
+        source.disconnect();
+        gain.disconnect();
+      };
+      source.start(0, offset);
+      voice.started = true;
+    }).catch(() => {
+      if (!voice.cancelled) releaseSound(voice, 0);
+    });
+  }
+
+  function sound(name, offsetAt) {
+    playSound(name, name, seCues[name], offsetAt);
+  }
+
+  window.addEventListener('pointerdown', startAudio, true);
+  window.addEventListener('keydown', startAudio, true);
+  window.addEventListener('click', startAudio, true);
+
+  for (const channel of ['master', 'se']) {
     const input = get(`set-${channel}`);
     const output = get(`value-${channel}`);
     input.value = Math.round(settings[channel] * 100);
@@ -817,7 +1128,6 @@
       output.value = input.value;
       startAudio();
       updateAudioLevels();
-      if (channel === 'se') sound('signal');
     };
   }
   const shakeSetting = get('set-shake');
@@ -864,6 +1174,7 @@
   }
 
   function show(id, focusId) {
+    stopCombatSounds();
     screen = id;
     const shopping = id === 'shop';
     const guideDemo = id === 'guide';
@@ -1115,7 +1426,10 @@
       });
       if (index === 0) shakeWeapon(spec, enhanced, 'shot');
     }
-    if (weapon.spec.id !== 'deception' && index === 0) game.history[enhanced ? 'enhanced' : 'normal'] = source;
+    if (index === 0) {
+      if (!game.transition) weaponSound(weapon, source, enhanced, secondary);
+      if (weapon.spec.id !== 'deception') game.history[enhanced ? 'enhanced' : 'normal'] = source;
+    }
   }
 
   function fireSpecialPattern(attack, pattern) {
@@ -1296,6 +1610,7 @@
   function useSkill() {
     const i = game.skill;
     if (!skillReady(i)) return;
+    sound(['heal', 'shock', 'boost'][i]);
     game.sp -= skills[i].cost;
     game.skillUses[i] += 1;
     const p = game.player;
@@ -1445,6 +1760,8 @@
   function dodge() {
     const p = game.player;
     if (p.charge < 1 || p.dodge > 0) return;
+    p.grazeSoundPlayed = false;
+    sound('dodge');
     game.stats.dodges += 1;
     p.charge -= 1;
     p.dodgeDuration = tuning.dodgeTime + abilityEffect('dodgeTime');
@@ -1560,6 +1877,10 @@
       if (game.player.dodge > 0 && !hazard.grazed) {
         hazard.grazed = true;
         game.grazes += 1;
+        if (!game.player.grazeSoundPlayed) {
+          game.player.grazeSoundPlayed = true;
+          sound('graze');
+        }
         gainSp(specialTuning.grazeSp);
         burst(hazard.x, hazard.y, '#c7a9ff', 16);
       } else if (damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
@@ -1843,7 +2164,18 @@
     const player = game.player;
     for (const beam of boss.attack.beams) {
       const shape = bossBeamGeometry(beam, elapsed);
-      if (!shape?.live) continue;
+      if (!shape) continue;
+      if (!shape.live) {
+        if (!beam.warningSoundPlayed) {
+          beam.warningSoundPlayed = true;
+          sound('beamWarning');
+        }
+        continue;
+      }
+      if (!beam.startSoundPlayed) {
+        beam.startSoundPlayed = true;
+        sound('beamStart');
+      }
       const { origin, x, y } = shape;
       if (segmentDistanceSquared(player, origin.x, origin.y, x, y) < (beam.width / 2 + tuning.hazardRadius) ** 2) {
         damagePlayer(beam.damage, x - origin.x, y - origin.y);
@@ -1883,6 +2215,7 @@
     boss.nextAttack = boss.age;
     boss.normalCount = 0;
     boss.lastNormal = null;
+    sound('phaseChange');
     if (boss.kind === 'df' && tier === 2 && (!boss.armorFlight || boss.armorFlight.returning)) setDfArmorFlight(boss, false);
     while (boss.tier < tier) {
       boss.tier += 1;
@@ -2058,13 +2391,18 @@
     }
     burst(enemy.x, enemy.y, enemy.color, 20);
     if (enemy.type === 'turret') {
+      sound('part');
       startShake('partBreak');
       dropCoins(enemy, economyTuning.partDrops, 32);
     } else if (enemy.type === 'transport') {
+      sound('kill');
       const { coin, coinCounts } = transportTuning;
       dropCoins(enemy, Array(coinCounts[sector()]).fill(coin), enemy.radius);
-    } else if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
-    else dropCoins(enemy, [economyTuning.normalDrops[enemy.type] + (enemy.rank ?? 0)], 16);
+    } else {
+      sound('kill');
+      if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
+      else dropCoins(enemy, [economyTuning.normalDrops[enemy.type] + (enemy.rank ?? 0)], 16);
+    }
     if (enemy.type === 'splitter' && inside(enemy, 0)) {
       for (let i = 0; i < enemy.split; i += 1) {
         const offset = (i - (enemy.split - 1) / 2) * enemyTuning.fragmentSpacing;
@@ -2224,6 +2562,7 @@
     game.credits += gained;
     game.stats.earned += gained;
     game.creditRemainder = bonus % 100;
+    sound('coin');
   }
 
   function spendCredit(amount) {
@@ -2412,7 +2751,6 @@
       const { x, y } = game.player;
       burst(x, y, game.main.spec.color, 54);
       addEffect({ color: '#ffc0c8' }, 'blast', .55, { x, y, radius: 70 });
-      sound('break');
       return;
     }
     updateDamageZones(dt);
@@ -2433,9 +2771,11 @@
   }
 
   function enterTransition(kind) {
+    stopCombatSounds();
     game.transition = { kind, time: 0, duration: transitionDurations[kind] };
     renderBanner();
-    if (['ready', 'warning', 'clear'].includes(kind)) sound('signal');
+    if (kind === 'clear') sound('clear');
+    else if (kind === 'game-over') sound('gameOver');
   }
 
   function clearCombatProjectiles() {
@@ -2483,10 +2823,13 @@
 
   function updateTransition(dt) {
     const transition = game.transition;
+    const previous = transition.time;
     transition.time = Math.min(transition.duration, transition.time + dt);
     const kind = transition.kind;
     if (kind === 'ready' || kind === 'warning') movePlayer(dt);
+    if (kind === 'ready' && previous < 1 && transition.time >= 1) sound('start');
     if (kind === 'warning') {
+      if (previous === 0 && transition.time > 0) sound('warning');
       const boss = game.boss;
       const destination = boss.kind === 'df' ? bossTuning.df.x : width * bossTuning.anchor;
       boss.x = Math.max(destination, boss.entryX - bossTuning.arrivalSpeed * transition.time);
@@ -2499,7 +2842,7 @@
         burst(x, y, color, radius > 90 ? 80 : 18);
         addEffect({ color }, 'blast', .6, { x, y, radius });
         startShake(shake);
-        sound(shake === 'finalFinish' ? 'signal' : 'break');
+        sound(shake === 'bossBlast' ? 'part' : 'bossFinish');
       }
     }
     if (kind !== 'game-over') updateCoins(dt, kind === 'clear' || kind === 'boss-defeat' || kind === 'final-defeat');
@@ -2511,6 +2854,7 @@
       updateHud();
     } else {
       finish(kind !== 'game-over');
+      if (kind === 'final-defeat') sound('clear');
     }
   }
 
@@ -4083,7 +4427,10 @@
     keys.clear();
     get('paused').hidden = !game.paused;
     get('pause').hidden = game.paused;
-    if (game.paused) showPausePage('pause-menu', 'resume');
+    if (game.paused) {
+      stopCombatSounds();
+      showPausePage('pause-menu', 'resume');
+    }
     else get('field').focus();
   }
 
@@ -4276,8 +4623,6 @@
     else chooseWeapon();
   };
   get('launch').onclick = () => {
-    startAudio();
-    audio.beat = 0;
     newGame(false, starterChoices[selectedStarter].weapon);
   };
   get('pause').onclick = get('resume').onclick = togglePause;
@@ -4302,6 +4647,7 @@
   };
   get('reroll').onclick = () => {
     if (game.credits < game.shop.rollPrice) return;
+    sound('reroll');
     spendCredit(game.shop.rollPrice);
     game.stats.rerolls += 1;
     game.shop.rerolls += 1;
@@ -4316,9 +4662,10 @@
   function onSlotActivate(slot, callback) {
     slot.onclick = callback;
     slot.onkeydown = (event) => {
-      if (screen !== 'shop' || !['Enter', 'Space'].includes(event.code)) return;
+      if (screen !== 'shop' || slot.getAttribute('role') !== 'button' || !['Enter', 'Space'].includes(event.code)) return;
       event.preventDefault();
       callback();
+      sound('ui');
     };
   }
 
@@ -4388,6 +4735,11 @@
       } else keys.add(event.code);
     }
   });
+  document.addEventListener('click', (event) => {
+    const control = event.target.closest?.('button, [role="button"]');
+    if (control && !control.disabled && !['buy', 'reroll'].includes(control.id)) sound('ui');
+  });
+
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   window.addEventListener('blur', () => {
     keys.clear();
@@ -4415,7 +4767,6 @@
     } else if (screen === 'guide') {
       drawGuideDemo((now - guideDemoStart) / 1000);
     }
-    updateMusic();
     requestAnimationFrame(frame);
   }
 

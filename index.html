@@ -665,7 +665,8 @@
     guards: [[], ['straight', 'straight'], ['straight', 'gun', 'gun', 'straight']],
   };
   const finishingDuration = 10;
-  const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'final-defeat': 4, 'game-over': 2.5 };
+  const bossIntro = { duration: 4, warning: 1, fillStart: 1.65, fillEnd: 3.55, pulseRate: 30, pulseCount: 57 };
+  const transitionDurations = { ready: 1.5, warning: bossIntro.duration, clear: 1.55, 'boss-defeat': 2.5, 'final-defeat': 4, 'game-over': 2.5 };
   const bosses = [
     { kind: 'armor', name: '回転多層装甲', hp: 840, radius: 54, color: '#f18b96', contact: 19 },
     { kind: 'fortress', name: '大型要塞', hp: 1650, radius: 54, color: '#fac081', contact: 24, turrets: 250 },
@@ -759,7 +760,6 @@
     compressor: { threshold: -18, ratio: 4, attack: .003, release: .12 },
     normal: { interval: .08, gain: .07, subGain: .035 }, enhanced: { interval: .04, gain: .18 },
   };
-  const bossIntro = { duration: 4, warning: 1, fillStart: 1.65, fillEnd: 3.55, pulseRate: 30, pulseCount: 57 };
 
   function layer(wave, pitch, length, gain, options = {}) {
     const [from, to = from] = Array.isArray(pitch) ? pitch : [pitch];
@@ -1080,7 +1080,7 @@
       if (!replace) return;
       releaseSound(replace, audioTuning.replaceFade);
     }
-    const voice = { ui: profile.ui, priority: profile.priority, cancelled: false };
+    const voice = { group, ui: profile.ui, priority: profile.priority, cancelled: false };
     audio.active.push(voice);
     audio.last.set(group, now);
     prepareSound(key, profile.layers).then((buffer) => {
@@ -1112,6 +1112,15 @@
 
   function sound(name, offsetAt) {
     playSound(name, name, seCues[name], offsetAt);
+  }
+
+  function playBossFill() {
+    const transition = game.transition;
+    if (transition?.kind !== 'warning' || transition.time < bossIntro.fillStart || transition.time >= bossIntro.fillEnd) return;
+    sound('bossFill', () => {
+      const current = game.transition === transition && screen === 'play' && !game.paused;
+      return current ? transition.time - bossIntro.fillStart : Infinity;
+    });
   }
 
   window.addEventListener('pointerdown', startAudio, true);
@@ -2630,11 +2639,14 @@
     }
     get('buff').hidden = !game.barrier;
     if (game.boss) {
-      const ratio = game.transition?.kind === 'warning' ? transitionProgress() : 1;
+      const introTime = game.transition?.kind === 'warning' ? game.transition.time : Infinity;
+      const ratio = clamp((introTime - bossIntro.fillStart) / (bossIntro.fillEnd - bossIntro.fillStart), 0, 1);
       const bossHp = Math.max(0, game.boss.hp) * ratio;
-      get('boss-hp').firstElementChild.style.transform = `scaleX(${bossHp / game.boss.maxHp})`;
-      get('boss-hp').setAttribute('aria-valuemax', game.boss.maxHp);
-      get('boss-hp').setAttribute('aria-valuenow', Math.round(bossHp));
+      const bossBar = get('boss-hp');
+      bossBar.hidden = screen !== 'play' || introTime < bossIntro.fillStart;
+      bossBar.firstElementChild.style.transform = `scaleX(${bossHp / game.boss.maxHp})`;
+      bossBar.setAttribute('aria-valuemax', game.boss.maxHp);
+      bossBar.setAttribute('aria-valuenow', Math.round(bossHp));
     }
     renderBanner();
   }
@@ -2830,6 +2842,10 @@
     if (kind === 'ready' && previous < 1 && transition.time >= 1) sound('start');
     if (kind === 'warning') {
       if (previous === 0 && transition.time > 0) sound('warning');
+      if (previous < bossIntro.fillStart && transition.time >= bossIntro.fillStart) playBossFill();
+      if (previous < bossIntro.fillEnd && transition.time >= bossIntro.fillEnd) {
+        for (const voice of [...audio.active]) if (voice.group === 'bossFill') releaseSound(voice, 0);
+      }
       const boss = game.boss;
       const destination = boss.kind === 'df' ? bossTuning.df.x : width * bossTuning.anchor;
       boss.x = Math.max(destination, boss.entryX - bossTuning.arrivalSpeed * transition.time);
@@ -2869,7 +2885,7 @@
     };
     if (kind === 'final-defeat' && game.transition.time >= shakeTuning.defeatTiming.df.core) labels[kind] = ['', 'GAME CLEAR'];
     const banner = get('battle-banner');
-    banner.hidden = !(kind in labels);
+    banner.hidden = !(kind in labels) || (kind === 'warning' && game.transition.time >= bossIntro.warning);
     if (banner.hidden) return;
     banner.classList.toggle('danger', kind === 'warning' || kind === 'game-over');
     const [detail, title] = labels[kind];
@@ -4431,7 +4447,10 @@
       stopCombatSounds();
       showPausePage('pause-menu', 'resume');
     }
-    else get('field').focus();
+    else {
+      get('field').focus();
+      playBossFill();
+    }
   }
 
   function showPausePage(id, focusId) {

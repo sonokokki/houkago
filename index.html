@@ -19,11 +19,10 @@
   .top { border-bottom: 1px solid var(--line); min-height: 62px; }
   #play { --guide-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .play-vitals { display: contents; }
-  #play:has(> .guide-layout) .top { display: grid; grid-template-columns: var(--guide-columns); grid-template-rows: 18px 28px; gap: 0; padding: 8px 0; }
+  #play:has(> .guide-layout) .top { display: grid; grid-template-columns: var(--guide-columns); grid-template-rows: 18px 30px; gap: 0; padding: 8px 0; }
   #play:has(> .guide-layout) .play-vitals { grid-area: 1 / 1 / 3 / 2; display: flex; align-items: center; gap: 12px; padding-inline: 8px; }
   #play:has(> .guide-layout) #mode { grid-area: 1 / 2; text-align: right; padding-inline: 18px; }
   #play-tools, .header-actions { display: flex; align-items: center; gap: 8px; }
-  #play:has(> .guide-layout) .top { grid-template-rows: 18px 30px; }
   #play:has(> .guide-layout) #play-tools { grid-area: 2 / 2; justify-self: end; margin-inline-end: 8px; }
   #guide-exit { padding: 4px 8px; font-size: 11px; white-space: nowrap; }
   button.fullscreen-toggle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; }
@@ -167,7 +166,7 @@
   .select-head .credits { margin: 0; }
   #play[data-view="briefing"] #play-layout { position: relative; }
   #play[data-view="briefing"] #play-layout > :is(.field, aside) { visibility: hidden; }
-  /* Keep the same body height as the lessons when the practice canvas is hidden. */
+  /* 練習用Canvasを隠す表紙でも、後続ページと本文の高さを揃える。 */
   #play[data-view="briefing"] .field::before { content: ""; aspect-ratio: 16 / 9; }
   .guide-cover { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; }
   .guide-cover-content {
@@ -625,7 +624,7 @@
   const random = (min, max) => min + Math.random() * (max - min);
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-  // 調整値を変更したら docs/balance_design.md も更新する。
+  // 戦闘・経済の調整値。変更時は docs/balance_design.md と照合する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 3, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
   const specialTuning = { maxSp: 100, grazeSp: 1, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
   const shakeTuning = {
@@ -775,6 +774,7 @@
     return node;
   });
   get('sp').setAttribute('aria-valuemax', specialTuning.maxSp);
+  // 武器の個別定義。戦闘・ショップ・プレビュー・デバッグルームで共有する。
   const weapons = [
     { id: 'rapid', price: 11, name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: [4, 6, 8], delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
     { id: 'spread', price: 13, name: '拡散砲', text: '前方に扇状の散弾', specialText: '角度をずらしながら全周に2〜4斉射', color: '#f7b795', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: [2, 3, 4], delay: weaponVisuals.spread.interval, count: [18, 20, 22] } },
@@ -1038,6 +1038,7 @@
     ...abilities.map((spec) => ({ ...spec, type: 'ability' })),
     ...consumables.map((spec) => ({ ...spec, text: spec.description(spec.fraction), max: 1, type: 'consumable' })),
   ];
+  // 画面遷移と周回をまたいで参照する状態
   let screen;
   let game;
   let carry = economyTuning.startCredit;
@@ -1048,6 +1049,7 @@
   let selectedStarter = 0;
   let starterPreviewStart = 0;
   const settings = { master: .65, se: .75, shake: 'standard', reduced: false, damage: true, display: 'auto', stick: 'floating' };
+  // SEの合成・再生と設定UI
   const audio = { context: null, failed: false, buffers: new Map(), active: [], last: new Map() };
   const audioTuning = {
     voices: 12, replaceFade: .01, peak: .9, rate: 44100,
@@ -1482,6 +1484,7 @@
     return weapon;
   }
 
+  // 画面切替・周回開始・フェイズ初期化
   function show(id, focusId) {
     stopCombatSounds();
     releaseTouchInput();
@@ -1781,6 +1784,7 @@
     return [base[0] - extra, ...base, base.at(-1) + extra];
   }
 
+  // 通常・強化攻撃の生成。プレビューもこの処理を使う。
   function fireVolley(weapon, multiplier, enhanced = false, index = 0, source = attackSource(weapon, enhanced), secondary = !enhanced && weapon !== game.main) {
     if (!source) return;
     const { x, y } = game.player;
@@ -2035,6 +2039,7 @@
     }
   }
 
+  // 編隊の出現・敵AI・自機への接触判定
   function addWave() {
     const zone = sector();
     const available = game.practice ? formations.slice(0, 1) : game.phase === 1 && game.wave < 2 ? formations.slice(0, 2) :
@@ -2414,6 +2419,7 @@
   }
 
 
+  // ボスの部位・攻撃パターン・形態遷移
   function bossTurrets(boss) {
     return game.enemies.filter((enemy) => enemy.type === 'turret' && enemy.boss === boss && enemy.hp > 0);
   }
@@ -3182,6 +3188,7 @@
     });
   }
 
+  // 周回終了・リザルトと戦闘の進行
   function finish(clear, heading = clear ? 'GAME CLEAR' : 'GAME OVER') {
     if (clear) {
       settleCoins();
@@ -3433,6 +3440,7 @@
     return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
   }
 
+  // ショップの抽選・表示・購入
   const stockTypes = ['weapon', 'weapon', 'ability', 'ability', null, null];
 
   function ownedWeapon(id) {
@@ -3732,6 +3740,7 @@
     animation.finished.then(() => badge.remove(), () => badge.remove());
   }
 
+  // ショップと初期武器選択のプレビュー
   function drawDemo(now) {
     const item = selectedItem();
     const seconds = (now - game.shop.demoStarted) / 1000;
@@ -4190,7 +4199,7 @@
   function renderAttackPreview(run, age, render) {
     run.lastAge = age;
     const battle = game;
-    // Weapon simulation is synchronous. Each preview supplies its own arena and state.
+    // 共通の攻撃処理を同期的に実行する間だけ、プレビューの座標系と状態を使う。
     game = run;
     try {
       advanceAttackPreview(run, age);
@@ -4865,6 +4874,7 @@
     target.restore();
   }
 
+  // 戦闘画面の合成。判定可視化はHUDより先に描画する。
   function draw() {
     prepareCanvas(ctx, width, height, game.practice);
     ctx.fillStyle = '#0b131c';
@@ -5252,6 +5262,7 @@
     }));
   }
 
+  // 操作ガイドのページ遷移と自動デモ
   function openGuide(page) {
     guidePage = clamp(page, 0, finalGuidePage);
     if (guidePage === 0) {
@@ -5502,6 +5513,7 @@
     if (screen === 'play' && !game.practice && !game.paused) togglePause();
   });
 
+  // スマホ表示・タッチ入力・中断からの復帰
   const coarseMedia = matchMedia('(pointer: coarse)');
   const portraitMedia = matchMedia('(orientation: portrait)');
   const touchTuning = { radius: 48, deadZone: .15, hold: 300 };
@@ -5853,6 +5865,7 @@
     requestAnimationFrame(frame);
   }
 
+  // デバッグルームの設定・計測・入退室
   let coverActivations = 0;
   let debugReturnGame;
   const debugSlots = { weapons: [], abilities: [], upgrades: [] };

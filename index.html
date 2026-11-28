@@ -207,8 +207,10 @@
     { id: 'stigma', name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', mark: '●', attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
     { id: 'punish', name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', mark: '»', attack: 'punish', interval: .68, damage: 47, ct: 7, special: { volleys: 1 } },
     { id: 'sword', name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げの後に反転して斬る', color: '#83f4ce', mark: '†', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: .19 } },
+    { id: 'deception', name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff', mark: '▱' },
   ];
   const starterWeapons = weapons.slice(0, 3);
+  const copyRate = [1, .85, .7];
   const foes = {
     straight: { hp: 22, speed: 125, radius: 15, color: '#e7a978', contact: 10, sides: 3 },
     wave: { hp: 32, speed: 96, radius: 16, color: '#e592ab', contact: 12, sides: 4 },
@@ -320,7 +322,7 @@
   });
 
   function weaponInstance(spec) {
-    return { spec, level: 1, damage: 0, cooldown: 0, fire: 0, burstLeft: 0 };
+    return { spec, level: 1, damage: 0, cooldown: 0, ctLimit: spec.ct ?? 0, fire: 0, burstLeft: 0, normalSource: null };
   }
 
   function show(id, focusId) {
@@ -340,7 +342,7 @@
       practice, main, recent: [main], phase: 1, totalTime: 0, barrier: false,
       sp: 0, skill: 0, skillUses: [0, 0, 0], grazes: 0, spEarned: 0,
       upgrades: { hp: 0, damage: 0, dodge: 0, sub: 0 }, abilities: new Map(), shop: null,
-      loadout: Array(6).fill(null), volleys: [],
+      loadout: Array(6).fill(null), volleys: [], history: { normal: null, enhanced: null },
       enemies: [], shots: [], hazards: [], coins: [], particles: [], queue: [],
       credits: practice ? 0 : carry, creditRemainder: 0, kills: 0,
       player: { hp: tuning.hp },
@@ -373,7 +375,7 @@
       }
     }
     Object.assign(player, { x: 120, y: height / 2, dodge: 0, charge: dodgeCapacity(), immunity: 0, mirroredFor: 0 });
-    for (const weapon of game.loadout.filter(Boolean)) Object.assign(weapon, { cooldown: 0, fire: 0, burstLeft: 0 });
+    for (const weapon of game.loadout.filter(Boolean)) Object.assign(weapon, { cooldown: 0, fire: 0, burstLeft: 0, normalSource: null });
     get('mode').textContent = practice ? 'HOW TO PLAY / FREE PRACTICE' : game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
     get('practice-info').hidden = get('practice-nav').hidden = !practice;
     get('battle-credit').hidden = get('pause').hidden = practice;
@@ -431,24 +433,38 @@
   }
 
   function activateEnhanced(weapons) {
-    for (const weapon of weapons) weapon.cooldown = weapon.spec.ct;
-    for (const weapon of weapons) emitEnhanced(weapon);
+    const activations = weapons.map((weapon) => ({ weapon, source: attackSource(weapon, true) })).filter(({ source }) => source);
+    for (const { weapon, source } of activations) {
+      weapon.ctLimit = source.spec.ct * timingScale(weapon);
+      weapon.cooldown = weapon.ctLimit;
+    }
+    for (const { weapon, source } of activations) emitEnhanced(weapon, source);
   }
 
-  function emitEnhanced(weapon) {
-    const { spec, level } = weapon;
+  function attackSource(weapon, enhanced) {
+    if (weapon.spec.id === 'deception') return game.history[enhanced ? 'enhanced' : 'normal'];
+    return { spec: weapon.spec, level: weapon.level };
+  }
+
+  function timingScale(weapon) {
+    return weapon.spec.id === 'deception' ? copyRate[weapon.level - 1] : 1;
+  }
+
+  function emitEnhanced(weapon, source = attackSource(weapon, true)) {
+    if (!source) return;
+    const { spec, level } = source;
     const volleys = volleyCount(spec, level, true);
     for (let i = 0; i < volleys; i += 1) {
-      game.volleys.push({ weapon, index: i, time: i * (spec.special.delay ?? 0), enhanced: true, multiplier: 1 });
+      game.volleys.push({ weapon, source, index: i, time: i * (spec.special.delay ?? 0), enhanced: true, multiplier: 1 });
     }
     const resonance = abilityEffect('resonance') / 100;
     if (resonance > 0) {
       for (const other of game.loadout) {
-        if (other && other !== weapon) other.cooldown = Math.max(0, other.cooldown - other.spec.ct * resonance);
+        if (other && other !== weapon) other.cooldown = Math.max(0, other.cooldown - other.ctLimit * resonance);
       }
     }
-    if (game.abilities.has('refrain') && Math.random() < .21) game.repeats.push({ weapon, time: .5 });
-    burst(game.player.x, game.player.y, weapon.spec.color, 18);
+    if (game.abilities.has('refrain') && Math.random() < .21) game.repeats.push({ weapon, source, time: .5 });
+    burst(game.player.x, game.player.y, spec.color, 18);
   }
 
   function volleyCount(spec, level, enhanced) {
@@ -466,18 +482,20 @@
     return [base[0] - extra, ...base, base.at(-1) + extra];
   }
 
-  function fireVolley(weapon, multiplier, enhanced = false, index = 0) {
+  function fireVolley(weapon, multiplier, enhanced = false, index = 0, source = attackSource(weapon, enhanced)) {
+    if (!source) return;
     const { x, y } = game.player;
-    const { spec, level } = weapon;
+    const { spec, level } = source;
     const damage = spec.damage * levelPower(level) * damageMultiplier() * multiplier * (enhanced ? 1.8 : 1);
     if (spec.attack) {
-      fireSpecialPattern({ x, y, weapon, damage, enhanced, index, color: spec.color, level, multiplier }, spec.attack);
-      return;
+      if (fireSpecialPattern({ x, y, weapon, spec, source, damage, enhanced, index, color: spec.color, level, multiplier }, spec.attack) === false) return;
+    } else {
+      const angles = volleyAngles(spec, level, enhanced);
+      angles.forEach((angle, i) => {
+        game.shots.push({ weapon, spec, damage, enhanced, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
+      });
     }
-    const angles = volleyAngles(spec, level, enhanced);
-    angles.forEach((angle, i) => {
-      game.shots.push({ weapon, damage, enhanced, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
-    });
+    if (weapon.spec.id !== 'deception' && index === 0) game.history[enhanced ? 'enhanced' : 'normal'] = source;
   }
 
   function fireSpecialPattern(attack, pattern) {
@@ -501,14 +519,15 @@
       const shot = { ...attack, kind: 'chain', life: 2.6, range: (enhanced ? 310 : 240) + size * 25,
         hops: (enhanced ? 5 : 3) + size, hits: new Set(), radius: enhanced ? 19 : 6 };
       shot.target = nextChainTarget(shot);
-      if (shot.target) game.shots.push(shot);
+      if (!shot.target) return false;
+      game.shots.push(shot);
     } else if (pattern === 'stigma') {
       const radius = (enhanced ? 105 : 61) + size * 8;
       const center = { x: random(radius, width - radius), y: random(radius, height - radius) };
       addEffect(attack, 'stigma', enhanced ? 2.25 : 1.5, { ...center, radius, attack, nextPulse: 0 });
     } else if (pattern === 'punish') {
       const target = strongestOnScreen();
-      if (!target) return;
+      if (!target) return false;
       const count = enhanced ? 7 + size * 2 : 1 + size;
       const back = Math.min(width - 4, target.x + target.radius + 72);
       for (let i = 0; i < count; i += 1) {
@@ -522,7 +541,7 @@
       const [from, to] = index === 0 ? [4 * angle, -angle] : enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle];
       const radius = (index === 1 && enhanced ? 116 : 70) + size * 8;
       strikeArc(attack, { x, y }, radius, from, to, enhanced ? 29 : 22, true);
-      if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, multiplier: attack.multiplier, index: 1, time: .19, enhanced: false });
+      if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, source: attack.source, multiplier: attack.multiplier, index: 1, time: .19, enhanced: false });
       if (index === 1 && enhanced) game.player.mirroredFor = .24;
     }
   }
@@ -572,24 +591,30 @@
       if (!main && !sub) continue;
       weapon.fire -= normal;
       if (weapon.fire > 0) continue;
-      fireVolley(weapon, main ? 1 : Math.min(1, .5 + abilityEffect('subPower') / 100));
+      if (weapon.burstLeft === 0) {
+        weapon.normalSource = attackSource(weapon, false);
+        if (!weapon.normalSource) { weapon.fire = 0; continue; }
+        weapon.burstLeft = weapon.normalSource.spec.burst || 1;
+      }
+      const { spec } = weapon.normalSource;
+      const index = (spec.burst || 1) - weapon.burstLeft;
+      fireVolley(weapon, main ? 1 : Math.min(1, .5 + abilityEffect('subPower') / 100), false, index, weapon.normalSource);
       if (game.victoryTime > 0) return;
-      if (weapon.burstLeft === 0) weapon.burstLeft = weapon.spec.burst || 1;
       weapon.burstLeft -= 1;
-      weapon.fire += weapon.burstLeft > 0 ? .085 : weapon.spec.interval;
+      weapon.fire += (weapon.burstLeft > 0 ? .085 : spec.interval) * timingScale(weapon);
     }
     const repeats = game.repeats;
     game.repeats = [];
     for (const repeat of repeats) {
       repeat.time -= dt;
-      if (repeat.time <= 0) emitEnhanced(repeat.weapon);
+      if (repeat.time <= 0) emitEnhanced(repeat.weapon, repeat.source);
       else game.repeats.push(repeat);
     }
     const volleys = game.volleys;
     game.volleys = [];
     for (const volley of volleys) {
       volley.time -= dt;
-      if (volley.time <= 0) fireVolley(volley.weapon, volley.multiplier, volley.enhanced, volley.index);
+      if (volley.time <= 0) fireVolley(volley.weapon, volley.multiplier, volley.enhanced, volley.index, volley.source);
       else game.volleys.push(volley);
       if (game.victoryTime > 0) return;
     }
@@ -1014,7 +1039,7 @@
         if (game.victoryTime > 0) break;
         continue;
       }
-      const { spec } = shot.weapon;
+      const spec = shot.spec ?? shot.weapon.spec;
       if (spec.homing) {
         const target = nearestEnemy(shot);
         if (target) {
@@ -1138,8 +1163,10 @@
       mark.textContent = weapon ? `${weapon.spec.mark} ${weapon.level}` : '';
       meter.hidden = !weapon || !unlocked;
       if (!meter.hidden) {
-        meter.style.transform = `scaleX(${1 - weapon.cooldown / weapon.spec.ct})`;
-        meter.classList.toggle('ready', weapon.cooldown === 0);
+        const hasHistory = weapon.spec.id !== 'deception' || game.history.enhanced !== null;
+        const fill = hasHistory ? 1 - (weapon.ctLimit ? weapon.cooldown / weapon.ctLimit : 0) : 0;
+        meter.style.transform = `scaleX(${fill})`;
+        meter.classList.toggle('ready', fill === 1);
       }
     });
     get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
@@ -1375,7 +1402,12 @@
     const level = selection.type === 'ownedWeapon' ? ownedWeapon(item.id).level :
       selection.type === 'ownedAbility' ? game.abilities.get(item.id) : itemLevel(item);
     const showNext = purchasing && !isSold && level < item.max;
-    if (demoWeapon) {
+    if (item.id === 'deception') {
+      const copyLevel = level || 1;
+      const rate = (lv) => formatValue(copyRate[lv - 1] * 100, '%');
+      const timing = level && showNext ? `${rate(level)} → ${rate(level + 1)}` : rate(copyLevel);
+      get('preview-text').textContent = `${item.text}。強化時は${item.specialText}。発動間隔・CTはコピー元の${timing}。`;
+    } else if (demoWeapon) {
       const damage = (lv) => formatValue(item.damage * levelPower(lv), '');
       const shown = level || 1;
       const stats = level && showNext ? `Lv.${level} → ${level + 1} / 威力 ${damage(level)} → ${damage(level + 1)}` : `Lv.${shown} / 威力 ${damage(shown)}`;
@@ -1422,10 +1454,12 @@
   }
 
   function drawDemo(now) {
-    const item = selectedItem();
+    const selection = selectedItem();
     const loop = ((now - game.shop.demoStarted) / 1000) % 4;
     const enhanced = loop >= 2;
     const t = loop % 2;
+    const source = selection.id === 'deception' ? game.history[enhanced ? 'enhanced' : 'normal'] ?? { spec: weapons[0], level: 1 } : null;
+    const item = source ? source.spec : selection;
     const { width: w, height: h } = demo;
     demoCtx.clearRect(0, 0, w, h);
     demoCtx.fillStyle = '#98b0b6';
@@ -1444,7 +1478,7 @@
     const { special } = item;
     const buying = game.shop.selection.type === 'stock';
     const level = ownedWeapon(item.id)?.level ?? 0;
-    const previewLevel = buying && !game.shop.stock[game.shop.selection.index].sold ? level + 1 : level;
+    const previewLevel = source?.level ?? (buying && !game.shop.stock[game.shop.selection.index].sold ? level + 1 : level);
     if (item.attack) {
       drawPatternPreview(item, previewLevel, enhanced, t);
       return;
@@ -1757,7 +1791,7 @@
     for (const effect of game.effects) drawEffect(ctx, effect);
     for (const shot of game.shots) {
       if (shot.kind === 'laser') {
-        drawLaser(ctx, Math.max(shot.origin, shot.x - shot.length), shot.x, shot.y, shot.radius * 2, shot.weapon.spec.color);
+        drawLaser(ctx, Math.max(shot.origin, shot.x - shot.length), shot.x, shot.y, shot.radius * 2, shot.spec.color);
         continue;
       }
       if (shot.kind === 'chain') {
@@ -1765,7 +1799,7 @@
         continue;
       }
       ctx.lineWidth = shot.enhanced ? 4 : 3;
-      ctx.strokeStyle = shot.weapon.spec.color;
+      ctx.strokeStyle = (shot.spec ?? shot.weapon.spec).color;
       ctx.beginPath();
       ctx.moveTo(shot.x - 13 * Math.cos(shot.angle), shot.y - 13 * Math.sin(shot.angle));
       ctx.lineTo(shot.x, shot.y);

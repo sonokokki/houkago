@@ -3347,6 +3347,10 @@
     outline(points, color, fill);
   }
 
+  const armorPlateCounts = [6, 3, 0];
+  const armorPlate = new Path2D('M-23 -48L-32 -66L-18 -80H18L32 -66L23 -48Z');
+  const armorPlateDetail = new Path2D('M-15 -63H15');
+
   function drawBoss(boss) {
     const { x, y, age, tier, fire, color } = boss;
     const charge = Math.max(0, 1 - fire / .38);
@@ -3376,17 +3380,23 @@
       polygon(x, y, 19, 3, age * 1.2, '#f5d8ff', '#895bb0');
       return;
     }
-    for (let layer = tier; layer < 2; layer += 1) {
-      const direction = layer % 2 === 0 ? 1 : -1;
-      const radius = boss.radius - layer * 12;
-      for (let i = 0; i < 6; i += 1) {
-        const angle = age * .65 * direction + i * Math.PI / 3;
-        const px = x + Math.cos(angle) * radius;
-        const py = y + Math.sin(angle) * radius;
-        const size = layer === 0 ? 14 : 11;
-        polygon(px, py, size + charge * 2, layer === 0 ? 4 : 3, angle + Math.PI / 4, rim, '#3c222d');
-      }
+    const plates = armorPlateCounts[tier];
+    const scale = boss.radius / 80;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.rotate(age * .65);
+    ctx.strokeStyle = rim;
+    ctx.fillStyle = `${color}33`;
+    for (let i = 0; i < plates; i += 1) {
+      ctx.fill(armorPlate);
+      ctx.lineWidth = 2;
+      ctx.stroke(armorPlate);
+      ctx.lineWidth = 4;
+      ctx.stroke(armorPlateDetail);
+      ctx.rotate(Math.PI * 2 / plates);
     }
+    ctx.restore();
     polygon(x, y, 32 + charge * 5, 6, age * -.9, rim, '#38202c');
     polygon(x, y, 17 + charge * 4, 4, age * 1.25, '#fac0bd', tier === 2 ? '#b15468' : '#742f49');
   }

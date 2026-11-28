@@ -165,8 +165,20 @@
   .choice canvas { background: #0b131c; aspect-ratio: 20 / 7; margin-top: 8px; }
   .select-head, .select-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
   .select-head .credits { margin: 0; }
-  .guide-cover { display: grid; place-items: center; aspect-ratio: 16 / 9; }
-  .guide-cover canvas { width: min(52%, 220px); touch-action: manipulation; }
+  #play[data-view="briefing"] #play-layout { position: relative; }
+  #play[data-view="briefing"] #play-layout > :is(.field, aside) { visibility: hidden; }
+  /* Keep the same body height as the lessons when the practice canvas is hidden. */
+  #play[data-view="briefing"] .field::before { content: ""; aspect-ratio: 16 / 9; }
+  .guide-cover { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; }
+  .guide-cover-content {
+    display: grid; justify-items: center; gap: min(14px, 3cqh); text-align: center;
+  }
+  .guide-cover canvas { width: min(96px, 37cqh, 24cqw); touch-action: manipulation; }
+  .guide-cover .label { font-size: min(15px, 5.5cqh, 4cqw); letter-spacing: .12em; }
+  .guide-cover h1 { margin: 0; font-size: min(48px, 12cqh, 8cqw); line-height: 1.2; }
+  .guide-cover p {
+    margin: 0; color: var(--muted); font-size: min(18px, 5.5cqh, 3.6cqw); line-height: 1.55; white-space: nowrap;
+  }
   main:has(> #play:not([hidden]) > #play-layout.debug-layout) { width: min(100%, 1260px); }
   #play-layout.debug-layout {
     --debug-height: min(560px, calc(100dvh - 116px));
@@ -395,7 +407,7 @@
   :root[data-display="mobile"] main:has(> #play:not([hidden]) > .guide-layout) { width: 100%; }
   :root[data-display="mobile"] .guide-layout { --guide-height: max(16px, calc(var(--phone-height) - 106px)); height: var(--guide-height); }
   :root[data-display="mobile"] .guide-layout .field { min-height: 0; }
-  :root[data-display="mobile"] .guide-layout .field > :is(#field, #guide-demo, #guide-cover) {
+  :root[data-display="mobile"] .guide-layout .field > :is(#field, #guide-demo) {
     width: min(100%, calc(var(--guide-height) * 16 / 9)); justify-self: center;
   }
   :root[data-display="mobile"] .guide-layout > aside { block-size: auto; min-height: 0; border-top: 0; border-left: 1px solid var(--line); padding: 8px; overflow-x: hidden; }
@@ -445,7 +457,6 @@
       <div class="field">
         <canvas id="field" width="880" height="495" tabindex="-1" aria-label="シューティングのプレイ領域"></canvas>
         <canvas id="guide-demo" width="560" height="315" role="img" hidden></canvas>
-        <div class="guide-cover" id="guide-cover" hidden><canvas id="guide-ship" width="240" height="135" aria-hidden="true"></canvas></div>
         <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
         <div class="transport-warning" id="transport-warning" role="status" hidden>BONUS TARGET</div>
         <div class="battle-banner" id="battle-banner" hidden><span class="label" id="banner-detail"></span><strong id="banner-title"></strong></div>
@@ -540,6 +551,14 @@
           </fieldset>
         </section>
       </aside>
+      <div class="guide-cover" id="guide-cover" hidden>
+        <div class="guide-cover-content">
+          <canvas id="guide-ship" width="240" height="135" aria-hidden="true"></canvas>
+          <span class="label">HOW TO PLAY</span>
+          <h1>操作ガイド</h1>
+          <p>武器を切り替え、敵弾を回避しながら戦います。<br>通貨を集めて、ショップで自機を強化しましょう。</p>
+        </div>
+      </div>
     </div>
     <nav class="guide-footer" id="practice-nav" hidden><button type="button" id="practice-back">← BACK</button><div class="guide-dots" id="practice-dots"></div><div class="guide-footer-actions"><button type="button" id="reset">RESET</button><button type="button" class="primary" id="next">NEXT →</button></div></nav>
   </section>
@@ -1574,7 +1593,8 @@
     const guided = lesson > 0 || cover;
     const interactive = !cover && guided && lesson < lessonPage.shop;
     const debug = !guided && Boolean(game?.debug);
-    get('practice-info').hidden = get('practice-nav').hidden = !guided;
+    get('practice-info').hidden = !guided || cover;
+    get('practice-nav').hidden = !guided;
     get('controls-label').hidden = get('practice-controls').hidden = !interactive;
     get('battle-credit').hidden = get('extras').hidden = guided || debug;
     get('pause').hidden = guided || paused;
@@ -1595,9 +1615,9 @@
     get('ring-callout').hidden = get('ring-examples').hidden = lesson !== lessonPage.dodge;
     get('play-layout').classList.toggle('guide-layout', guided);
     const aside = get('play-aside');
-    aside.tabIndex = guided ? 0 : -1;
+    aside.tabIndex = guided && !cover ? 0 : -1;
     if (guided) {
-      get('mode').textContent = cover ? 'HOW TO PLAY' : `HOW TO PLAY / ${lesson} OF ${finalGuidePage}`;
+      get('mode').textContent = cover ? '' : `HOW TO PLAY / ${lesson} OF ${finalGuidePage}`;
       get('next').textContent = lesson === finalGuidePage ? pausedRun ? 'RETURN TO PAUSE' : 'START →' : 'NEXT →';
       aside.scrollTop = 0;
     }
@@ -5235,8 +5255,6 @@
   function openGuide(page) {
     guidePage = clamp(page, 0, finalGuidePage);
     if (guidePage === 0) {
-      get('practice-title').textContent = '操作ガイド';
-      renderParagraphs(get('practice-text'), ['武器を切り替え、敵弾を回避しながら戦います。', '通貨を集めて、ショップで自機を強化しましょう。']);
       guidePosition('practice-dots');
       presentPlayLayout(0, false, true);
       show('briefing', 'next');

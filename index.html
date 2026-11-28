@@ -544,6 +544,7 @@
   const demoCtx = demo.getContext('2d');
   const previewSize = { width: 320, height: 112 };
   const previewArena = { width: 800, height: 280 };
+  const previewMargin = 32;
   const previewRuns = new WeakMap();
   const comparisonRuns = new Map();
   const screens = ['play', 'briefing', 'select', 'result'];
@@ -3552,11 +3553,14 @@
     }
     const loop = seconds % weaponPreviewTiming.period;
     const copied = item.id === 'deception';
-    const source = copied ? game.history[loop >= weaponPreviewTiming.normal ? 'enhanced' : 'normal'] ?? { spec: weapons[0], level: 1 } : null;
+    const enhanced = loop >= weaponPreviewTiming.normal;
+    const fallback = { spec: weapons[0], level: 1 };
+    const source = copied ? game.history[enhanced ? 'enhanced' : 'normal'] ?? fallback : null;
+    const alternate = copied ? game.history[enhanced ? 'normal' : 'enhanced'] ?? fallback : null;
     const buying = type === 'stock' && !game.shop.stock[index].sold;
     const level = ownedWeapon(item.id)?.level ?? 0;
     const previewLevel = source?.level ?? level + Number(buying);
-    drawWeaponPreview(demoCtx, source?.spec ?? item, previewLevel, loop, item.id);
+    drawWeaponPreview(demoCtx, source?.spec ?? item, previewLevel, loop, item.id, alternate);
   }
 
   function drawAbilityPreview(item, current, seconds) {
@@ -3889,9 +3893,21 @@
     target.setTransform(pixelWidth / logicalWidth, 0, 0, pixelHeight / logicalHeight, 0, 0);
   }
 
-  function createAttackPreview(item, level, enhanced, shipId) {
-    const x = item.id === 'spread' && enhanced ? 355 : 100;
-    const y = 153;
+  function attackPreviewHeight(item, level) {
+    const index = level - 1;
+    const blastRadius = item.attack === 'blast' ? weaponTuning.blast.radius[1][index] : 0;
+    const stigmaRadius = item.attack === 'stigma' ? weaponTuning.stigma.radius[1][index] : 0;
+    // The sword's flash can reach beyond the trail's radius.
+    const swordReach = item.attack === 'sword' ? weaponTuning.sword.enhancedSecondRadius[index] * 1.34 : 0;
+    const reach = Math.max(blastRadius, stigmaRadius, swordReach);
+    return Math.max(previewArena.height, 2 * reach + 4);
+  }
+
+  function createAttackPreview(item, level, enhanced, shipId, arenaHeight = attackPreviewHeight(item, level)) {
+    const arena = { width: previewArena.width, height: arenaHeight };
+    const blastRadius = item.attack === 'blast' ? weaponTuning.blast.radius[1][level - 1] : 0;
+    const x = item.id === 'spread' && enhanced ? 355 : Math.max(100, blastRadius - weaponTuning.blast.offset[1] + 4);
+    const y = arena.height / 2;
     const mode = Number(enhanced);
     const center = {
       slash: x + weaponTuning.slash.offset[mode] + weaponTuning.slash.radius[mode],
@@ -3902,13 +3918,13 @@
       vertical: 370,
     }[item.attack] ?? 540;
     const points = [[center, y]];
-    if (item.attack === 'chain') points.push([328, 104], [377, 205], [465, 144], [536, 91], [609, 204], [682, 133]);
+    if (item.attack === 'chain') points.push([312, y - 49], [352, y + 52], [385, y - 12], [510, y - 62], [600, y + 51], [682, y - 20]);
     if (item.attack === 'laser') points.push([690, y]);
-    if (item.attack === 'stigma') points.push([210, 95], [615, 100], [295, 206], [560, 212]);
+    if (item.attack === 'stigma') points.push([210, y - 58], [615, y - 53], [295, y + 53], [560, y + 59]);
     if (item.homing || item.id === 'spread') points.push([476, 108], [450, 203]);
     const enemies = points.map(([tx, ty]) => ({ x: tx, y: ty, radius: item.attack === 'chain' ? 15 : 23, hp: Infinity, flash: 0 }));
     return {
-      preview: true, arena: previewArena, item, level, enhanced, shipId, enemies,
+      preview: true, arena, item, level, enhanced, shipId, enemies,
       main: { spec: shipId === item.id ? item : { id: shipId }, damage: 0 },
       player: { x, y, mirroredFor: 0 },
       abilities: new Map(), upgrades: { damage: 0 }, ecstasy: 0,
@@ -3941,19 +3957,26 @@
     }
   }
 
-  function drawWeaponPreview(target, item, level, loop, shipId = item.id) {
+  function drawWeaponPreview(target, item, level, loop, shipId = item.id, alternate = null) {
     const enhanced = loop >= weaponPreviewTiming.normal;
     const age = loop - (enhanced ? weaponPreviewTiming.normal : 0) - weaponPreviewTiming.leadIn;
-    const { width: w, height: h } = previewArena;
+    const { width: w, height: h } = previewSize;
     prepareCanvas(target, w, h);
     target.clearRect(0, 0, w, h);
-    demoLabel(target, enhanced ? 'ENHANCED' : 'NORMAL', 25, 40, 27, '#98b0b6');
+    demoLabel(target, enhanced ? 'ENHANCED' : 'NORMAL', 10, 13, 11, '#98b0b6');
+    const arenaHeight = Math.max(attackPreviewHeight(item, level), alternate ? attackPreviewHeight(alternate.spec, alternate.level) : 0);
     let run = previewRuns.get(target.canvas);
-    if (!run || run.item !== item || run.level !== level || run.enhanced !== enhanced || run.shipId !== shipId || age < run.lastAge) {
-      run = createAttackPreview(item, level, enhanced, shipId);
+    if (!run || run.item !== item || run.level !== level || run.enhanced !== enhanced || run.shipId !== shipId ||
+        run.arena.height !== arenaHeight || age < run.lastAge) {
+      run = createAttackPreview(item, level, enhanced, shipId, arenaHeight);
       previewRuns.set(target.canvas, run);
     }
     renderAttackPreview(run, age, () => {
+      const labelHeight = 16;
+      const scale = Math.min(w / (run.arena.width + 2 * previewMargin), (h - labelHeight) / (run.arena.height + 2 * previewMargin));
+      target.save();
+      target.translate((w - run.arena.width * scale) / 2, (h + labelHeight - run.arena.height * scale) / 2);
+      target.scale(scale, scale);
       const { x, y, mirroredFor } = run.player;
       drawShip(target, shipId, x, y, shipScale, mirroredFor > 0 ? -1 : 1);
       for (const enemy of run.enemies) {
@@ -3967,6 +3990,7 @@
         target.stroke();
       }
       drawAttackEffects(target);
+      target.restore();
     });
   }
 

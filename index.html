@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>横スクロールシューティング</title>
+<style>
+  :root { color-scheme: dark; --line: #2a3d48; --ink: #deebe9; --muted: #98b0b6; --mint: #80edd3; --gold: #f7ca79; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #080e14; color: var(--ink); font: 15px system-ui, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: #182631; padding: 9px 16px; }
+  button:hover, button:focus-visible { border-color: var(--mint); }
+  button:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  main { width: min(100%, 1120px); background: #101920; border: 1px solid var(--line); }
+  .top, nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 20px; }
+  .top { border-bottom: 1px solid var(--line); min-height: 62px; }
+  .label, .key, output, .slot, .health { font-family: ui-monospace, monospace; letter-spacing: .08em; }
+  .label { color: var(--muted); font-size: 12px; }
+  .health { display: flex; align-items: center; gap: 10px; color: var(--mint); font-size: 12px; }
+  .bar { width: clamp(65px, 14vw, 160px); height: 8px; background: #243740; }
+  .bar span { display: block; height: 100%; background: var(--mint); transform-origin: left; }
+  .ring { width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--mint) var(--charge, 100%), #243740 0); display: grid; place-items: center; }
+  .ring::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #101920; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 226px; }
+  .field { position: relative; background: #0a121a; display: grid; align-content: center; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  aside { border-left: 1px solid var(--line); padding: 18px; background: #121d25; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 19px; margin: 10px 0 12px; }
+  p { color: var(--muted); line-height: 1.7; }
+  dl { margin: 20px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 12px 10px; align-items: center; }
+  dd { margin: 0; }
+  .key { background: #1d2b35; border: 1px solid var(--line); padding: 4px 6px; font-size: 11px; }
+  nav { border-top: 1px solid var(--line); }
+  nav button:last-child, .primary { background: #1a3836; border-color: #497e72; }
+  .credits { color: var(--gold); font-size: 19px; display: block; margin: 5px 0 20px; }
+  .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 12px; }
+  .slot { height: 49px; display: grid; padding: 4px; color: var(--muted); background: #0f181f; border: 1px solid var(--line); font-size: 10px; }
+  .slot.active { border: 2px solid var(--weapon); padding: 3px; }
+  .slot span { justify-self: center; color: var(--weapon); }
+  .panel { padding: clamp(22px, 5vw, 52px); }
+  .panel h2 { margin-bottom: 14px; }
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
+  .choice { text-align: left; min-height: 108px; border-top: 2px solid var(--weapon); }
+  .choice strong { display: block; margin-bottom: 6px; }
+  .sheet { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #0a121add; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 20px 0; }
+  .stats div { border: 1px solid var(--line); padding: 12px; }
+  .stats dt { color: var(--muted); font-size: 12px; }
+  .stats dd { margin-top: 6px; }
+  @media (max-width: 690px) {
+    body { padding: 10px; }
+    .layout, .choices { grid-template-columns: 1fr; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    .slots { max-width: 190px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section id="play">
+    <header class="top">
+      <span class="label" id="mode"></span>
+      <div class="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span></div>
+      <button id="pause" type="button" hidden>PAUSE</button>
+    </header>
+    <div class="layout">
+      <div class="field">
+        <canvas id="field" width="880" height="495" aria-label="シューティングのプレイ領域"></canvas>
+        <div class="sheet" id="paused" hidden><h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button></div>
+      </div>
+      <aside id="practice-info">
+        <span class="label">CONTROLS</span>
+        <h1>移動と自動攻撃</h1>
+        <p>標的に軸を合わせて撃ち、落ちた通貨に近づいて回収します。ここで操作を試せます。</p>
+        <dl><dt><kbd class="key">WASD</kbd></dt><dd>移動</dd><dt><kbd class="key">SPACE</kbd></dt><dd>回避</dd></dl>
+      </aside>
+      <aside id="inventory" hidden>
+        <span class="label">CREDIT</span>
+        <output class="credits" id="credit">0</output>
+        <span class="label">WEAPONS</span>
+        <div class="slots" id="slots"></div>
+        <p id="weapon-name"></p>
+      </aside>
+    </div>
+    <nav id="practice-nav"><button type="button" id="reset">RESET PRACTICE</button><button type="button" id="next">NEXT →</button></nav>
+  </section>
+  <section id="briefing" class="panel" hidden>
+    <h2>最初の通常戦</h2>
+    <p>45秒間生き残るとフェイズクリア。画面に残った通貨は終了時にまとめて回収します。</p>
+    <p>Spaceで短時間無敵になります。Esc / Pで一時停止できます。</p>
+    <nav><button type="button" id="back">← BACK</button><button type="button" id="start">START</button></nav>
+  </section>
+  <section id="select" class="panel" hidden>
+    <h2>初期武器を選択</h2>
+    <div class="choices" id="choices"></div>
+    <button type="button" id="select-back">← BACK</button>
+  </section>
+  <section id="result" class="panel" hidden>
+    <span class="label">RESULT / PHASE 01</span>
+    <h2 id="result-heading"></h2>
+    <dl class="stats"><div><dt>経過時間</dt><dd id="result-time"></dd></div><div><dt>撃破数</dt><dd id="result-kills"></dd></div><div><dt>武器ダメージ</dt><dd id="result-damage"></dd></div><div><dt>持ち越し通貨</dt><dd id="result-credit"></dd></div></dl>
+    <button type="button" class="primary" id="retry">NEXT RUN →</button>
+  </section>
+</main>
+<script>
+  'use strict';
+
+  const get = (id) => document.getElementById(id);
+  const canvas = get('field');
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width;
+  const height = canvas.height;
+  const screens = ['play', 'briefing', 'select', 'result'];
+  const keys = new Set();
+  const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const random = (min, max) => min + Math.random() * (max - min);
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  // 試遊用の未確定性能値。操作や進行の確認後に調整する。
+  const tuning = { hp: 100, speed: 275, dodgeTime: .42, dodgeRecharge: 3, hitImmunity: .7, magnet: 65 };
+  const weapons = [
+    { name: '速射砲', text: '前方へ3発ずつ連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3 },
+    { name: '拡散砲', text: '前方に扇状の散弾', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9 },
+    { name: '誘導弾', text: '近くの敵を追尾', color: '#b2a5ff', mark: '◈', pattern: [-.12, .12], interval: .36, damage: 11, homing: true },
+  ];
+  const foes = {
+    straight: { hp: 22, speed: 125, radius: 15, color: '#e7a978', contact: 10, sides: 3 },
+    wave: { hp: 32, speed: 96, radius: 16, color: '#e592ab', contact: 12, sides: 4 },
+    gun: { hp: 55, speed: 110, radius: 20, color: '#ed827c', contact: 14, sides: 6 },
+  };
+  const formations = [
+    [['straight', .25, 0], ['straight', .5, .2], ['straight', .75, .4], ['straight', .5, 1.1]],
+    [['wave', .24, 0], ['wave', .73, .3], ['wave', .5, .9], ['straight', .8, 1.6]],
+    [['gun', .33, 0], ['gun', .7, .8], ['straight', .48, 1.5], ['straight', .52, 1.8]],
+  ];
+  const phaseTime = 45;
+  let screen;
+  let game;
+  let carry = 0;
+
+  const slots = ['U', 'I', 'O', 'J', 'K', 'L'].map((key) => {
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.append(document.createTextNode(key), document.createElement('span'));
+    get('slots').append(slot);
+    return slot;
+  });
+
+  function show(id, focusId) {
+    screen = id;
+    for (const name of screens) get(name).hidden = name !== id;
+    keys.clear();
+    get(focusId).focus();
+  }
+
+  function newGame(practice, weapon = weapons[0]) {
+    game = {
+      practice, weapon, paused: false, time: 0, nextWave: 0, wave: 0,
+      enemies: [], shots: [], hazards: [], coins: [], particles: [], queue: [],
+      credits: practice ? 0 : carry, kills: 0, damage: 0,
+      player: { x: 120, y: height / 2, hp: tuning.hp, dodge: 0, charge: 1, immunity: 0, fire: 0, burstLeft: 0 },
+    };
+    get('mode').textContent = practice ? 'HOW TO PLAY / FREE PRACTICE' : 'BATTLE';
+    get('practice-info').hidden = get('practice-nav').hidden = !practice;
+    get('inventory').hidden = get('pause').hidden = practice;
+    get('paused').hidden = true;
+    slots[3].classList.add('active');
+    slots[3].style.setProperty('--weapon', weapon.color);
+    slots[3].lastChild.textContent = weapon.mark;
+    get('weapon-name').textContent = `${weapon.name}  Lv.1`;
+    show('play', practice ? 'reset' : 'pause');
+    updateHud();
+    draw();
+  }
+
+  function addWave() {
+    const available = game.practice ? 1 : game.wave < 2 ? 2 : formations.length;
+    const formation = formations[Math.floor(Math.random() * available)];
+    game.queue = formation.map(([type, lane, delay]) => ({ type, lane, delay }));
+    game.nextWave = game.time + (game.practice ? 4.1 : random(3.4, 4.3));
+    game.wave += 1;
+  }
+
+  function spawn(type, lane) {
+    const spec = foes[type];
+    const y = lane * height;
+    game.enemies.push({ ...spec, type, x: width + spec.radius, y, baseY: y, age: 0, fire: 1.4, drift: random(0, Math.PI * 2) });
+  }
+
+  function burst(x, y, color, count) {
+    for (let index = 0; index < count; index += 1) {
+      const angle = random(0, Math.PI * 2);
+      const speed = random(35, 170);
+      game.particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, color, life: random(.12, .45) });
+    }
+  }
+
+  function dodge() {
+    const p = game.player;
+    if (p.charge < 1 || p.dodge > 0) return;
+    p.charge = 0;
+    p.dodge = tuning.dodgeTime;
+    burst(p.x, p.y, '#80edd3', 12);
+  }
+
+  function updatePlayer(dt) {
+    const p = game.player;
+    const dx = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+    const dy = Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
+    const length = Math.hypot(dx, dy) || 1;
+    p.x = clamp(p.x + dx / length * tuning.speed * dt, 18, width - 22);
+    p.y = clamp(p.y + dy / length * tuning.speed * dt, 18, height - 18);
+    p.dodge = Math.max(0, p.dodge - dt);
+    p.immunity = Math.max(0, p.immunity - dt);
+    p.charge = Math.min(1, p.charge + dt / tuning.dodgeRecharge);
+    p.fire -= dt;
+    if (p.fire > 0) return;
+
+    const weapon = game.weapon;
+    for (const angle of weapon.pattern) game.shots.push({ x: p.x + 16, y: p.y, angle, life: 1.5 });
+    if (p.burstLeft === 0) p.burstLeft = weapon.burst || 1;
+    p.burstLeft -= 1;
+    p.fire += p.burstLeft > 0 ? .085 : weapon.interval;
+  }
+
+  function damagePlayer(amount) {
+    const p = game.player;
+    if (game.practice || p.immunity > 0 || p.dodge > 0) return false;
+    p.hp = Math.max(0, p.hp - amount);
+    p.immunity = tuning.hitImmunity;
+    burst(p.x, p.y, '#ff9585', 16);
+    return true;
+  }
+
+  function updateEnemies(dt) {
+    if (game.time >= game.nextWave) addWave();
+    for (const entry of game.queue) {
+      entry.delay -= dt;
+      if (entry.delay <= 0) spawn(entry.type, entry.lane);
+    }
+    game.queue = game.queue.filter((entry) => entry.delay > 0);
+
+    for (const enemy of game.enemies) {
+      enemy.age += dt;
+      if (enemy.type === 'wave') enemy.y = enemy.baseY + Math.sin(enemy.age * 4 + enemy.drift) * 44;
+      if (enemy.type !== 'gun' || enemy.x > width * .76 || enemy.age > 8.4) {
+        enemy.x -= enemy.speed * dt;
+      } else {
+        enemy.fire -= dt;
+        if (enemy.fire <= 0) {
+          const angle = Math.atan2(game.player.y - enemy.y, game.player.x - enemy.x);
+          game.hazards.push({ x: enemy.x, y: enemy.y, vx: Math.cos(angle) * 215, vy: Math.sin(angle) * 215 });
+          enemy.fire += 1.45;
+        }
+      }
+      if (distance(game.player, enemy) < enemy.radius + 10) damagePlayer(enemy.contact);
+    }
+    game.enemies = game.enemies.filter((enemy) => enemy.x >= -enemy.radius);
+
+    for (const hazard of game.hazards) {
+      hazard.x += hazard.vx * dt;
+      hazard.y += hazard.vy * dt;
+      if (distance(game.player, hazard) < 15 && damagePlayer(12)) hazard.spent = true;
+    }
+    game.hazards = game.hazards.filter((hazard) => !hazard.spent && inside(hazard, 12));
+  }
+
+  function inside(point, margin) {
+    return point.x > -margin && point.x < width + margin && point.y > -margin && point.y < height + margin;
+  }
+
+  function nearestEnemy(shot) {
+    let best;
+    let range = 300;
+    for (const enemy of game.enemies) {
+      const separation = distance(shot, enemy);
+      if (enemy.hp <= 0 || separation >= range) continue;
+      best = enemy;
+      range = separation;
+    }
+    return best;
+  }
+
+  function defeat(enemy) {
+    game.kills += 1;
+    burst(enemy.x, enemy.y, enemy.color, 20);
+    for (const value of [1, enemy.type === 'gun' ? 5 : 2]) {
+      game.coins.push({ x: clamp(enemy.x, 8, width - 8), y: clamp(enemy.y + random(-16, 16), 8, height - 8), value });
+    }
+  }
+
+  function updateShots(dt) {
+    const { weapon } = game;
+    for (const shot of game.shots) {
+      if (weapon.homing) {
+        const target = nearestEnemy(shot);
+        if (target) {
+          const toward = Math.atan2(target.y - shot.y, target.x - shot.x) - shot.angle;
+          const turn = Math.atan2(Math.sin(toward), Math.cos(toward));
+          shot.angle += clamp(turn, -8 * dt, 8 * dt);
+        }
+      }
+      shot.x += Math.cos(shot.angle) * 540 * dt;
+      shot.y += Math.sin(shot.angle) * 540 * dt;
+      shot.life -= dt;
+      const hit = game.enemies.find((enemy) => enemy.hp > 0 && distance(shot, enemy) < enemy.radius + 4);
+      if (!hit) continue;
+      game.damage += Math.min(hit.hp, weapon.damage);
+      hit.hp -= weapon.damage;
+      shot.life = 0;
+      if (hit.hp <= 0) defeat(hit);
+      else burst(shot.x, shot.y, weapon.color, 4);
+    }
+    game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, 22));
+    game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
+  }
+
+  function updateCoins(dt) {
+    const p = game.player;
+    for (const coin of game.coins) {
+      const gap = distance(p, coin);
+      if (gap < 16) {
+        game.credits += coin.value;
+        coin.collected = true;
+        burst(coin.x, coin.y, '#f7ca79', 5);
+      } else if (gap < tuning.magnet) {
+        const step = Math.min(gap, 320 * dt) / gap;
+        coin.x += (p.x - coin.x) * step;
+        coin.y += (p.y - coin.y) * step;
+      } else {
+        coin.x -= 96 * dt;
+      }
+    }
+    game.coins = game.coins.filter((coin) => !coin.collected && inside(coin, 0));
+    for (const part of game.particles) {
+      part.x += part.vx * dt;
+      part.y += part.vy * dt;
+      part.life -= dt;
+    }
+    game.particles = game.particles.filter((part) => part.life > 0);
+  }
+
+  function updateHud() {
+    const { hp, charge } = game.player;
+    get('hp').firstElementChild.style.transform = `scaleX(${hp / tuning.hp})`;
+    get('hp').setAttribute('aria-valuenow', hp);
+    get('dodge').style.setProperty('--charge', `${charge * 100}%`);
+    get('dodge').setAttribute('aria-label', charge === 1 ? '回避可能' : '回避を充填中');
+    get('credit').textContent = `◇ ${game.credits.toLocaleString('ja-JP')}`;
+  }
+
+  function finish(clear) {
+    if (clear) game.credits += game.coins.reduce((sum, coin) => sum + coin.value, 0);
+    carry = game.credits;
+    get('result-heading').textContent = clear ? 'PHASE CLEAR' : 'GAME OVER';
+    get('result-time').textContent = `${Math.min(phaseTime, Math.floor(game.time))}秒`;
+    get('result-kills').textContent = game.kills;
+    get('result-damage').textContent = `${game.weapon.name} / ${game.damage.toLocaleString('ja-JP')}`;
+    get('result-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
+    show('result', 'retry');
+  }
+
+  function update(dt) {
+    game.time += dt;
+    if (!game.practice && game.time >= phaseTime) return finish(true);
+    updatePlayer(dt);
+    updateEnemies(dt);
+    if (game.player.hp === 0) return finish(false);
+    updateShots(dt);
+    updateCoins(dt);
+    updateHud();
+  }
+
+  function outline(points, color, fill, lineWidth = 1.5) {
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const point of points.slice(1)) ctx.lineTo(...point);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
+
+  function polygon(x, y, radius, sides, angle, color, fill) {
+    const points = Array.from({ length: sides }, (_, index) => {
+      const a = angle + index * Math.PI * 2 / sides;
+      return [x + Math.cos(a) * radius, y + Math.sin(a) * radius];
+    });
+    outline(points, color, fill);
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0b131c';
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = '#16242e';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const offset = game.time * 34 % 55;
+    for (let x = -offset; x < width; x += 55) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
+    for (let y = 28; y < height; y += 55) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
+    ctx.stroke();
+
+    for (const part of game.particles) {
+      ctx.globalAlpha = Math.min(1, part.life * 3);
+      ctx.fillStyle = part.color;
+      ctx.fillRect(part.x, part.y, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    for (const enemy of game.enemies) {
+      const angle = Math.PI + (enemy.type === 'wave' ? enemy.age : 0);
+      polygon(enemy.x, enemy.y, enemy.radius, enemy.sides, angle, enemy.color, `${enemy.color}29`);
+      polygon(enemy.x, enemy.y, enemy.radius * .47, enemy.sides, -angle, enemy.color, '#18202b');
+    }
+    for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
+
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = game.weapon.color;
+    for (const shot of game.shots) {
+      ctx.beginPath();
+      ctx.moveTo(shot.x - 13 * Math.cos(shot.angle), shot.y - 13 * Math.sin(shot.angle));
+      ctx.lineTo(shot.x, shot.y);
+      ctx.stroke();
+    }
+    for (const hazard of game.hazards) {
+      ctx.beginPath();
+      ctx.arc(hazard.x, hazard.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff857f';
+      ctx.fill();
+    }
+
+    const { x, y, immunity, dodge: dodging } = game.player;
+    const color = game.weapon.color;
+    if (immunity > 0 && Math.floor(immunity * 23) % 2) ctx.globalAlpha = .42;
+    outline([[x + 20, y], [x - 16, y - 13], [x - 8, y], [x - 16, y + 13]], color, `${color}35`, 2);
+    polygon(x + 1, y, 5, 4, 0, color, color);
+    ctx.globalAlpha = 1;
+    if (dodging > 0) {
+      ctx.beginPath();
+      ctx.arc(x, y, 28, 0, Math.PI * 2);
+      ctx.strokeStyle = '#c0ffee';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.font = '14px monospace';
+    ctx.fillStyle = '#92aab1';
+    const remaining = Math.max(0, Math.ceil(phaseTime - game.time));
+    ctx.fillText(game.practice ? `CREDIT ◇ ${game.credits}` : `PHASE 01  /  00:${String(remaining).padStart(2, '0')}`, 17, height - 18);
+  }
+
+  function togglePause() {
+    if (screen !== 'play' || game.practice) return;
+    game.paused = !game.paused;
+    keys.clear();
+    get('paused').hidden = !game.paused;
+    get('pause').hidden = game.paused;
+    get(game.paused ? 'resume' : 'pause').focus();
+  }
+
+  function chooseWeapon() {
+    const available = weapons.slice();
+    const buttons = [];
+    while (available.length) {
+      const [weapon] = available.splice(Math.floor(Math.random() * available.length), 1);
+      const button = document.createElement('button');
+      const name = document.createElement('strong');
+      button.type = 'button';
+      button.className = 'choice';
+      button.style.setProperty('--weapon', weapon.color);
+      name.textContent = weapon.name;
+      button.append(name, weapon.text);
+      button.addEventListener('click', () => newGame(false, weapon));
+      buttons.push(button);
+    }
+    get('choices').replaceChildren(...buttons);
+    show('select', 'select-back');
+    buttons[0].focus();
+  }
+
+  get('next').onclick = () => show('briefing', 'start');
+  get('retry').onclick = () => show('briefing', 'start');
+  get('select-back').onclick = () => show('briefing', 'start');
+  get('back').onclick = get('reset').onclick = () => newGame(true);
+  get('start').onclick = chooseWeapon;
+  get('pause').onclick = get('resume').onclick = togglePause;
+  window.addEventListener('keydown', (event) => {
+    if (screen !== 'play' || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'Escape' || event.code === 'KeyP') {
+      if (!event.repeat) togglePause();
+    } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
+      event.preventDefault();
+      if (event.code === 'Space') {
+        if (!event.repeat) dodge();
+      } else keys.add(event.code);
+    }
+  });
+  window.addEventListener('keyup', (event) => keys.delete(event.code));
+  window.addEventListener('blur', () => {
+    keys.clear();
+    if (screen === 'play' && !game.practice && !game.paused) togglePause();
+  });
+
+  let last = performance.now();
+  function frame(now) {
+    let remaining = Math.min(.15, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (screen === 'play' && !game.paused) {
+      while (remaining > 0 && screen === 'play') {
+        const dt = Math.min(.02, remaining);
+        update(dt);
+        remaining -= dt;
+      }
+      if (screen === 'play') draw();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  newGame(true);
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

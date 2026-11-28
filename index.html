@@ -603,21 +603,22 @@
   const finalGuidePage = guide.length - 1;
   const copyRate = [1, .85, .7];
   const foes = {
-    straight: { hp: 22, speed: 125, radius: 15, color: '#e7a978', contact: 10, sides: 3 },
-    wave: { hp: 32, speed: 96, radius: 16, color: '#e592ab', contact: 12, sides: 4 },
-    gun: { hp: 55, speed: 110, radius: 20, color: '#ed827c', contact: 14, sides: 6, firePeriod: 1.45 },
-    charger: { hp: 42, speed: 135, radius: 18, color: '#ee9679', contact: 16, sides: 3, rushSpeed: 310 },
-    fan: { hp: 64, speed: 100, radius: 21, color: '#f194a0', contact: 15, sides: 5, firePeriod: 2.05 },
-    heavy: { hp: 125, speed: 62, radius: 27, color: '#d6aa81', contact: 22, sides: 4 },
-    splitter: { hp: 54, speed: 93, radius: 21, color: '#d98fc4', contact: 14, sides: 6, split: 2 },
-    support: { hp: 45, speed: 64, radius: 18, color: '#adadf6', contact: 10, sides: 4, shield: .3, aura: 112 },
+    straight: { hp: 22, speed: 125, radius: 15, contact: 10 },
+    wave: { hp: 32, speed: 96, radius: 16, contact: 12 },
+    gun: { hp: 55, speed: 110, radius: 20, contact: 14, firePeriod: 1.45 },
+    charger: { hp: 42, speed: 135, radius: 18, contact: 16, rushSpeed: 310 },
+    fan: { hp: 64, speed: 100, radius: 21, contact: 15, firePeriod: 2.05 },
+    heavy: { hp: 125, speed: 62, radius: 27, contact: 22 },
+    splitter: { hp: 54, speed: 93, radius: 21, contact: 14, split: 2 },
+    support: { hp: 45, speed: 64, radius: 18, contact: 10, shield: .3, aura: 112 },
   };
+  const foeRankColors = ['#65b6d9', '#e5a653', '#df657b'];
   const foeVariants = Object.fromEntries(Object.entries(foes).map(([type, base]) => [type, [
-    base,
-    { ...base, hp: Math.round(base.hp * 1.45), contact: base.contact + 4, speed: base.speed * 1.12, color: '#f2bc87',
+    { ...base, color: foeRankColors[0] },
+    { ...base, hp: Math.round(base.hp * 1.45), contact: base.contact + 4, speed: base.speed * 1.12, color: foeRankColors[1],
       firePeriod: (base.firePeriod ?? 0) * .85, rushSpeed: (base.rushSpeed ?? 0) * 1.14,
       split: base.split ? base.split + 1 : 0, aura: base.aura ? base.aura + 12 : 0, shield: .38 },
-    { ...base, hp: Math.round(base.hp * 2.05), contact: base.contact + 7, speed: base.speed * 1.18, color: '#e28de6',
+    { ...base, hp: Math.round(base.hp * 2.05), contact: base.contact + 7, speed: base.speed * 1.18, color: foeRankColors[2],
       firePeriod: (base.firePeriod ?? 0) * .75, rushSpeed: (base.rushSpeed ?? 0) * 1.24,
       split: base.split ? base.split + 1 : 0, aura: base.aura ? base.aura + 24 : 0, shield: .45 },
   ]]));
@@ -3417,12 +3418,40 @@
     ctx.globalAlpha = 1;
   }
 
+  // 左向きの機体図。戦闘では現行の敵半径に合わせて描画する。
+  const foeDesigns = {
+    straight: { radius: 23,
+      hull: new Path2D('M-23 0L15 -14L8 0L15 14Z'),
+      detail: new Path2D('M-12 0L7 -5L7 5Z') },
+    wave: { radius: 25,
+      hull: new Path2D('M-23 0L-3 -21L17 -13L5 0L17 13L-3 21Z'),
+      detail: new Path2D('M-13 0L-2 -10L4 0L-2 10Z') },
+    gun: { radius: 30,
+      hull: new Path2D('M-13 -17H14L23 0L14 17H-13L-19 7H-29V-7H-19Z'),
+      detail: new Path2D('M-12 0H12') },
+    charger: { radius: 29,
+      hull: new Path2D('M-29 0L15 -17L7 -5L23 0L7 5L15 17Z'),
+      detail: new Path2D('M-17 0L6 -6L0 0L6 6Z') },
+    fan: { radius: 30,
+      hull: new Path2D('M-22 -20L8 -14L23 0L8 14L-22 20L-10 0Z'),
+      detail: new Path2D('M-16 -14L5 -6M-10 0H13M-16 14L5 6') },
+    heavy: { radius: 30,
+      hull: new Path2D('M-25 -15L-13 -25H13L25 -15V15L13 25H-13L-25 15Z'),
+      detail: new Path2D('M-17 -10L-8 -17H8L17 -10V10L8 17H-8L-17 10Z M-7 -7H7V7H-7Z') },
+    splitter: { radius: 25,
+      hull: new Path2D('M-24 -4L-12 -21L19 -15L10 -4ZM-24 4L-12 21L19 15L10 4Z'),
+      detail: new Path2D('M-13 -10L5 -12M-13 10L5 12') },
+    support: { radius: 27,
+      hull: new Path2D('M-21 0A21 21 0 1 0 21 0A21 21 0 1 0 -21 0Z M0 -27V-21M0 21V27M-27 0H-21M21 0H27'),
+      detail: new Path2D('M-12 0A12 12 0 1 0 12 0A12 12 0 1 0 -12 0Z M0 -8L8 0L0 8L-8 0Z') },
+  };
+
   function drawFoe(enemy) {
     if (enemy.type === 'transport') {
       drawTransport(enemy);
       return;
     }
-    const { x, y, age, radius, rank, sides, type } = enemy;
+    const { x, y, radius, type } = enemy;
     let color = enemy.color;
     if (type === 'charger' && enemy.warning > 0) {
       color = '#fff2b9';
@@ -3442,14 +3471,22 @@
       ctx.strokeStyle = '#969fed52';
       ctx.stroke();
     }
-    const angle = Math.atan2(enemy.dy, enemy.dx) + (type === 'wave' ? age : 0);
-    polygon(x, y, radius, sides, angle, color, `${color}29`);
-    polygon(x, y, radius * .47, type === 'splitter' ? 3 : sides, -angle, color, '#18202b');
-    for (let i = 0; i < rank; i += 1) {
-      const offset = (i - (rank - 1) / 2) * 6;
-      ctx.fillStyle = color;
-      ctx.fillRect(x + offset - 1, y - 2, 2, 4);
-    }
+    const design = foeDesigns[type];
+    const scale = radius / design.radius;
+    const angle = enemy.rush ? enemy.rushAngle : Math.atan2(enemy.dy, enemy.dx);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle - Math.PI);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = `${color}21`;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.lineWidth = 1.5;
+    ctx.fill(design.hull);
+    ctx.stroke(design.hull);
+    ctx.lineWidth = 2.5;
+    ctx.stroke(design.detail);
+    ctx.restore();
   }
 
   const transportHull = new Path2D('M-22 -18H22L29 -5V12L16 25H-16L-29 12V-5Z');

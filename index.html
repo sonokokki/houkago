@@ -398,7 +398,7 @@
     blast: { offset: [47, 60], radius: [60, 107], growth: 10 },
     vertical: { speed: 570, life: [.62, .77], radius: [24, 55], growth: 6, seedRadius: 5 },
     laser: { speed: 920, life: 1.15, length: [92, 163], radius: [4, 10], lengthGrowth: 22, radiusGrowth: 1 },
-    chain: { speed: [780, 940], life: 2.6, range: [240, 310], hops: [3, 5], radius: [6, 19], rangeGrowth: 25, hopGrowth: 1 },
+    chain: { speed: 780, life: 2.6, range: 240, rangeGrowth: 25, count: [1, 3], hops: [3, 5], hopGrowth: 1 },
     stigma: { life: [1.5, 2.25], radius: [61, 105], growth: 8, pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [1, 7], growth: [1, 2], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
     sword: { secondDelay: .19, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29],
@@ -463,7 +463,7 @@
     { id: 'blast', price: 11, name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
     { id: 'vertical', price: 13, name: '青の狭間', text: '前方を照準し、縦に貫く光柱を出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
     { id: 'laser', price: 15, name: '放課後の速度', text: '前方へ深紅の貫通レーザーを撃つ', specialText: '画面右端まで伸びる太いレーザー', color: '#f6f487', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
-    { id: 'chain', price: 17, name: '近くの狙撃', text: '最寄りの敵へ弾を飛ばし、別の敵へ連鎖する', specialText: '大型の徹甲弾が移動経路上の敵にも当たる', color: '#9bd2fa', subOpacity: .8, attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
+    { id: 'chain', price: 17, name: 'ちかくのそげき', text: '最寄りの敵へ1発撃つ。標的がいなければ直進し、命中後に連鎖', specialText: '3発を同時に撃ち、各弾が独立して連鎖。1発あたりの最大命中数が増える', color: '#9bd2fa', subOpacity: .8, attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
     { id: 'stigma', price: 11, name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
     { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', attack: 'punish', interval: .68, damage: 47, ct: 7, special: { volleys: 1 } },
     { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
@@ -1078,13 +1078,18 @@
       addLaserVisual(attack, x + 15, width, profile.radius[mode] + size * profile.radiusGrowth);
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot');
     } else if (pattern === 'chain') {
-      const shot = { ...attack, kind: 'chain', life: profile.life, range: profile.range[mode] + size * profile.rangeGrowth,
-        hops: profile.hops[mode] + size * profile.hopGrowth, hits: new Set(), radius: profile.radius[mode] };
-      shot.target = nextChainTarget(shot);
-      if (!shot.target) return false;
-      shot.angle = Math.atan2(shot.target.y - y, shot.target.x - x);
-      game.shots.push(shot);
-      if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot', shot.angle);
+      const range = profile.range + size * profile.rangeGrowth;
+      const count = profile.count[mode];
+      const targets = game.enemies.filter((enemy) => enemy.hp > 0 && inside(enemy, 0) && distance(attack, enemy) <= range)
+        .sort((a, b) => distance(attack, a) - distance(attack, b)).slice(0, count);
+      for (let i = 0; i < count; i += 1) {
+        const target = targets[i] ?? targets[0];
+        const shotY = y + chainRoundOffset(i, count);
+        const angle = target ? Math.atan2(target.y - shotY, target.x - x) : 0;
+        game.shots.push({ ...attack, y: shotY, kind: 'chain', life: profile.life, range, target, angle,
+          straight: !target, hops: profile.hops[mode] + size * profile.hopGrowth, hits: new Set() });
+        if (i === 0 && index === 0) shakeWeapon(attack.spec, enhanced, 'shot', angle);
+      }
     } else if (pattern === 'stigma') {
       const radius = profile.radius[mode] + size * profile.growth;
       const center = { x: random(radius, width - radius), y: random(radius, height - radius) };
@@ -1555,13 +1560,13 @@
     return target;
   }
 
-  function nextChainTarget(shot) {
+  function nextChainTarget(shot, origin = shot) {
     let target = null;
     let closest = shot.range;
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || !inside(enemy, 0) || shot.hits.has(enemy)) continue;
-      const gap = distance(shot, enemy);
-      if (gap < closest) {
+      const gap = distance(origin, enemy);
+      if (gap <= shot.range && (!target || gap < closest)) {
         closest = gap;
         target = enemy;
       }
@@ -1569,41 +1574,57 @@
     return target;
   }
 
-  function onPath(point, a, b, radius) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const segment = dx * dx + dy * dy;
-    const fraction = segment ? clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / segment, 0, 1) : 0;
-    return Math.hypot(point.x - a.x - dx * fraction, point.y - a.y - dy * fraction) < radius;
+  function forwardContactX(shot, point, radius) {
+    const dy = shot.y - point.y;
+    if (Math.abs(dy) >= radius) return Infinity;
+    const dx = Math.sqrt(radius ** 2 - dy ** 2);
+    return point.x + dx >= shot.x ? Math.max(shot.x, point.x - dx) : Infinity;
+  }
+
+  function firstStraightChainHit(shot, endX) {
+    let target = null;
+    let x = endX;
+    const padding = weaponTuning.projectileRadius;
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0 || !inside(enemy, 0)) continue;
+      let contact = forwardContactX(shot, enemy, enemy.radius + padding);
+      for (const part of enemy.parts ?? []) {
+        contact = Math.min(contact, forwardContactX(shot, part, bossTuning.prism.partRadius + padding));
+      }
+      if (contact <= endX && (!target || contact < x)) {
+        target = enemy;
+        x = contact;
+      }
+    }
+    shot.x = x;
+    return target;
   }
 
   function updateChain(shot, dt) {
+    const travel = Math.min(dt, shot.life) * weaponTuning.chain.speed;
     shot.life -= dt;
+    if (shot.straight) {
+      const target = firstStraightChainHit(shot, shot.x + travel);
+      if (target) chainHit(shot, target);
+      return;
+    }
     if (shot.target.hp <= 0 || !inside(shot.target, 0)) shot.target = nextChainTarget(shot);
     const target = shot.target;
     if (!target) { shot.life = 0; return; }
-    const origin = { x: shot.x, y: shot.y };
     const gap = distance(shot, target);
     if (gap) shot.angle = Math.atan2(target.y - shot.y, target.x - shot.x);
-    const step = Math.min(gap, weaponTuning.chain.speed[Number(shot.enhanced)] * dt);
-    const fraction = gap ? step / gap : 1;
+    const fraction = gap ? Math.min(1, travel / gap) : 1;
     shot.x += (target.x - shot.x) * fraction;
     shot.y += (target.y - shot.y) * fraction;
-    if (shot.enhanced) {
-      damageArea(shot, (enemy) => {
-        if (enemy === target || shot.hits.has(enemy)) return false;
-        if (!onPath(enemy, origin, shot, enemy.radius + shot.radius) &&
-          !enemy.parts?.some((part) => onPath(part, origin, shot, bossTuning.prism.partRadius + shot.radius))) return false;
-        shot.hits.add(enemy);
-        return true;
-      });
-    }
-    if (step < gap || game.transition) return;
+    if (fraction === 1) chainHit(shot, target);
+  }
+
+  function chainHit(shot, target) {
+    shot.straight = false;
     damageEnemy(target, shot.damage, shot.weapon);
     shot.hits.add(target);
-    addEffect(shot, 'portal', .18, { x: shot.x, y: shot.y, radius: shot.radius + 7 });
     shot.hops -= 1;
-    shot.target = shot.hops > 0 ? nextChainTarget(shot) : null;
+    shot.target = shot.hops > 0 ? nextChainTarget(shot, target) : null;
     if (!shot.target) shot.life = 0;
     else shot.angle = Math.atan2(shot.target.y - shot.y, shot.target.x - shot.x);
   }
@@ -1704,7 +1725,10 @@
       shot.life = 0;
       if (hit.hp > 0) burst(shot.x, shot.y, shot.copied ? weaponVisuals.copy.glow : spec.color, 4);
     }
-    game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, shot.kind === 'laser' ? shot.length : 22));
+    game.shots = game.shots.filter((shot) => {
+      const margin = shot.kind === 'laser' ? shot.length : shot.kind === 'chain' ? piercingRound.length / 2 : 22;
+      return shot.life > 0 && inside(shot, margin);
+    });
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
   }
 
@@ -1712,10 +1736,7 @@
     const { speed, seedRadius } = weaponTuning.vertical;
     let x = clamp(shot.x + shot.life * speed, shot.x, width);
     const take = (point, radius) => {
-      const dy = shot.y - point.y;
-      if (Math.abs(dy) >= radius) return;
-      const dx = Math.sqrt(radius ** 2 - dy ** 2);
-      if (point.x + dx >= shot.x) x = Math.min(x, Math.max(shot.x, point.x - dx));
+      x = Math.min(x, forwardContactX(shot, point, radius));
     };
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0) continue;
@@ -2829,16 +2850,7 @@
       previewEffect(target, 'stigma', age, profile.life[mode],
         { ...geometry, x: targetX, radius: (profile.radius[mode] + (level - 1) * profile.growth) * .43 });
     } else if (attack === 'chain') {
-      const waypoints = [[x + 15, y], [targetX, y], [211, 39], [268, 85]];
-      target.fillStyle = '#432c38';
-      for (const [tx, ty] of waypoints.slice(2)) target.fillRect(tx - 7, ty - 7, 14, 14);
-      const segment = age * 4;
-      const index = Math.floor(segment);
-      if (index >= waypoints.length - 1) return;
-      const [a, b] = [waypoints[index], waypoints[index + 1]];
-      const mix = segment % 1;
-      drawPiercingRound(target, a[0] + (b[0] - a[0]) * mix, a[1] + (b[1] - a[1]) * mix,
-        Math.atan2(b[1] - a[1], b[0] - a[0]), enhanced, .55, copied);
+      drawChainPreview(target, { x, y, targetX, age, level, enhanced, copied });
     } else if (attack === 'punish') {
       const count = profile.count[mode] + (level - 1) * profile.growth[mode];
       const launch = fx.opening + fx.dissolve + fx.reform - fx.overlap;
@@ -2859,29 +2871,49 @@
     }
   }
 
-  const piercingRound = {
-    normal: { length: 22, width: 8, trail: 38, trailWidth: 3 },
-    enhanced: { length: 48, width: 18, trail: 70, trailWidth: 8 },
-  };
+  const piercingRound = { length: 22, width: 8, stroke: 1 };
 
-  function drawPiercingRound(target, x, y, angle, enhanced, scale = 1, copied = false) {
-    const { length, width, trail, trailWidth } = piercingRound[enhanced ? 'enhanced' : 'normal'];
-    const half = length / 2;
-    const radius = width / 2;
+  function chainRoundOffset(index, count) {
+    return (index - (count - 1) / 2) * (piercingRound.width + weaponTuning.projectileRadius);
+  }
+
+  function drawChainPreview(target, { x, y, targetX, age, level, enhanced, copied }) {
+    const profile = weaponTuning.chain;
+    const count = profile.count[Number(enhanced)];
+    const hops = profile.hops[Number(enhanced)] + (level - 1) * profile.hopGrowth;
+    const targets = [[targetX, y], [171, 40], [186, 85], [219, 66], [245, 36], [269, 88], [298, 56]].slice(0, hops);
+    target.fillStyle = '#432c38';
+    target.strokeStyle = '#ed827c';
+    for (const [tx, ty] of targets.slice(1)) {
+      target.fillRect(tx - 5, ty - 5, 10, 10);
+      target.strokeRect(tx - 5, ty - 5, 10, 10);
+    }
+    for (let i = 0; i < count; i += 1) {
+      let remaining = age * profile.speed * .38;
+      let from = [x, y + chainRoundOffset(i, count) * .65];
+      const path = [targets[i], ...targets.filter((_, index) => index !== i)];
+      for (const to of path) {
+        const dx = to[0] - from[0], dy = to[1] - from[1];
+        const length = Math.hypot(dx, dy);
+        if (remaining < length) {
+          const mix = remaining / length;
+          drawPiercingRound(target, from[0] + dx * mix, from[1] + dy * mix, Math.atan2(dy, dx), .75, copied);
+          break;
+        }
+        remaining -= length;
+        from = to;
+      }
+    }
+  }
+
+  function drawPiercingRound(target, x, y, angle, scale = 1, copied = false) {
+    const { length, width, stroke } = piercingRound;
+    const half = (length - stroke) / 2;
+    const radius = (width - stroke) / 2;
     target.save();
     target.translate(x, y);
     target.rotate(angle);
     target.scale(scale, scale);
-    const wake = target.createLinearGradient(-half - trail, 0, -half, 0);
-    wake.addColorStop(0, copied ? '#a579e800' : '#8bd3ff00');
-    wake.addColorStop(1, copied ? '#a579e8dc' : '#bcf1ffdc');
-    target.fillStyle = wake;
-    target.fillRect(-half - trail, -trailWidth / 2, trail + 1, trailWidth);
-    const metal = target.createLinearGradient(0, -radius, 0, radius);
-    metal.addColorStop(0, '#f1f7fc');
-    metal.addColorStop(.5, '#b6c6d2');
-    metal.addColorStop(1, '#617d94');
-    target.fillStyle = copied ? weaponVisuals.copy.core : metal;
     target.beginPath();
     target.moveTo(-half, -radius);
     target.lineTo(half * .3, -radius);
@@ -2889,12 +2921,10 @@
     target.lineTo(half * .3, radius);
     target.lineTo(-half, radius);
     target.closePath();
-    target.fill();
-    if (copied) {
-      target.strokeStyle = weaponVisuals.copy.edge;
-      target.lineWidth = 1.2;
-      target.stroke();
-    }
+    target.strokeStyle = copied ? weaponVisuals.copy.edge : '#bdd9ef';
+    target.lineWidth = stroke;
+    target.lineJoin = 'round';
+    target.stroke();
     target.restore();
   }
 
@@ -3411,7 +3441,7 @@
       ctx.globalAlpha = shot.opacity ?? 1;
       if (shot.kind === 'laser') continue;
       if (shot.kind === 'chain') {
-        drawPiercingRound(ctx, shot.x, shot.y, shot.angle, shot.enhanced, 1, shot.copied);
+        drawPiercingRound(ctx, shot.x, shot.y, shot.angle, 1, shot.copied);
         continue;
       }
       if (shot.kind === 'vertical') {

@@ -2319,8 +2319,10 @@
     const purchasing = !!item && ['basic', 'stock'].includes(selection.type);
     const demoWeapon = !!item && (item.type === 'weapon' || selection.type === 'ownedWeapon');
     const demoUpgrade = item?.type === 'basic';
-    demo.hidden = !(demoWeapon || demoUpgrade);
-    demo.setAttribute('aria-label', demoUpgrade ? `${item.name}の強化前後のデモ` : '攻撃デモ');
+    const demoAbility = item?.type === 'ability' || selection?.type === 'ownedAbility';
+    demo.hidden = !(demoWeapon || demoUpgrade || demoAbility);
+    demo.setAttribute('aria-label', demoAbility ? `${item.name}の効果デモ` :
+      demoUpgrade ? `${item.name}の強化前後のデモ` : '攻撃デモ');
     buy.hidden = !purchasing;
     for (const card of get('shop').querySelectorAll('[data-item]')) {
       card.setAttribute('aria-pressed', String(card.dataset.item === `${selection?.type}:${selection?.index}`));
@@ -2334,6 +2336,7 @@
     const level = selection.type === 'ownedWeapon' ? ownedWeapon(item.id).level :
       selection.type === 'ownedAbility' ? game.abilities.get(item.id) : itemLevel(item);
     const showNext = purchasing && !isSold && level < item.max;
+    const compare = demoAbility ? level < item.max : showNext;
     const levelName = (lv) => `Lv.${lv}`;
     let rows;
     if (item.id === 'deception') {
@@ -2347,12 +2350,12 @@
       const damage = (lv) => formatValue(item.damage * levelPower(lv), '');
       rows = [...weaponDetails(item), ['基本威力', beforeAfter(damage, level || 1, !!level && showNext)]];
     } else {
-      rows = effectDetails(item, level, showNext);
+      rows = effectDetails(item, level, compare);
     }
     if (demoWeapon) {
       rows.push(['レベル', beforeAfter(levelName, level || 1, !!level && showNext)]);
     } else if (selection.type !== 'stock' || item.type === 'ability') {
-      rows.push(['レベル', beforeAfter(levelName, level, showNext)]);
+      rows.push(['レベル', beforeAfter((lv) => demoAbility && lv === 0 ? '未取得' : levelName(lv), level, compare)]);
     }
     renderDetailRows(details, rows);
     if (purchasing) {
@@ -2416,19 +2419,229 @@
   }
 
   function drawDemo(now) {
-    const selection = selectedItem();
+    const item = selectedItem();
     const seconds = (now - game.shop.demoStarted) / 1000;
-    if (game.shop.selection.type === 'basic') {
-      drawUpgradePreview(selection, seconds);
+    const { type, index } = game.shop.selection;
+    if (type === 'basic') {
+      drawUpgradePreview(item, seconds);
+      return;
+    }
+    if (item.type === 'ability' || type === 'ownedAbility') {
+      drawAbilityPreview(item, itemLevel(item), seconds);
       return;
     }
     const loop = seconds % weaponPreviewTiming.period;
-    const copied = selection.id === 'deception';
+    const copied = item.id === 'deception';
     const source = copied ? game.history[loop >= weaponPreviewTiming.normal ? 'enhanced' : 'normal'] ?? { spec: weapons[0], level: 1 } : null;
-    const buying = game.shop.selection.type === 'stock';
-    const level = ownedWeapon(selection.id)?.level ?? 0;
-    const previewLevel = source?.level ?? (buying && !game.shop.stock[game.shop.selection.index].sold ? level + 1 : level);
-    drawWeaponPreview(demoCtx, source?.spec ?? selection, previewLevel, loop, selection.id);
+    const buying = type === 'stock' && !game.shop.stock[index].sold;
+    const level = ownedWeapon(item.id)?.level ?? 0;
+    const previewLevel = source?.level ?? level + Number(buying);
+    drawWeaponPreview(demoCtx, source?.spec ?? item, previewLevel, loop, item.id);
+  }
+
+  function drawAbilityPreview(item, current, seconds) {
+    const target = demoCtx;
+    const capped = current >= item.max;
+    const levels = capped ? [current] : [current, current + 1];
+    target.clearRect(0, 0, target.canvas.width, target.canvas.height);
+    for (const [index, level] of levels.entries()) {
+      target.save();
+      target.translate(capped ? 84 : 4 + index * 160, 0);
+      demoFrame(target, 1, 5, 150, 102, level > current || capped);
+      const label = level === 0 ? '未取得' : `Lv.${level}${capped ? ' / MAX' : ''}`;
+      demoLabel(target, label, 9, 22, 12);
+      drawAbilityExample(target, item, level, Math.max(0, seconds));
+      target.restore();
+    }
+  }
+
+  function previewBar(target, x, y, width, fill, color = '#80edd3') {
+    target.fillStyle = '#243740';
+    target.fillRect(x, y, width, 6);
+    target.fillStyle = color;
+    target.fillRect(x, y, width * clamp(fill, 0, 1), 6);
+  }
+
+  function drawAbilityExample(target, item, level, seconds) {
+    const increase = level * (item.step ?? 0);
+    const ratio = 1 + increase / 100;
+    switch (item.id) {
+      case 'maxHp': {
+        const base = maxHp() - abilityEffect('maxHp');
+        const limit = base + item.max * item.step;
+        const unit = 126 / limit;
+        previewBar(target, 12, 50, 126, (base + increase) / limit);
+        target.fillStyle = '#b2f9cf';
+        target.globalAlpha = .5 + .4 * Math.sin(seconds * Math.PI);
+        target.fillRect(12 + base * unit, 50, increase * unit, 6);
+        target.globalAlpha = 1;
+        demoLabel(target, `最大HP ${base + increase}`, 12, 92, 13);
+        break;
+      }
+      case 'subCt':
+      case 'standbyCt': {
+        const ct = weapons[0].ct;
+        previewBar(target, 12, 50, 126, seconds % (ct + .8) * ratio / ct,
+          item.id === 'subCt' ? '#729bd3' : '#b397ff');
+        demoLabel(target, `CT充填 ${formatValue(ratio * 100, '%')}`, 12, 92, 13);
+        break;
+      }
+      case 'dodgeCt': {
+        const charge = clamp(seconds % (tuning.dodgeRecharge + .45) * ratio / tuning.dodgeRecharge, 0, 1);
+        target.lineWidth = 4;
+        for (const [fill, color] of [[1, '#243740'], [charge, dodgeRingColors[0]]]) {
+          target.beginPath();
+          target.arc(76, 54, 15, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2);
+          target.strokeStyle = color;
+          target.stroke();
+        }
+        demoLabel(target, `回避充填 ${formatValue(ratio * 100, '%')}`, 12, 92, 13);
+        break;
+      }
+      case 'autoSp': {
+        const time = seconds % (abilityTuning.autoSpBaseInterval * 2);
+        const interval = abilityTuning.autoSpBaseInterval + increase;
+        const gained = level > 0 ? Math.floor(time / interval) * abilityTuning.autoSpAmount : 0;
+        previewBar(target, 12, 50, 126, gained / specialTuning.maxSp, '#b397ff');
+        demoLabel(target, `SP ${gained}`, 12, 44, 12, '#c7b4ff');
+        demoLabel(target, level ? `${interval}秒ごとに +${abilityTuning.autoSpAmount} SP` : '自動獲得なし', 12, 92, 13);
+        break;
+      }
+      case 'dash':
+      case 'dodgeTime':
+      case 'zanshin':
+        drawAbilityDodgeExample(target, item.id, increase, seconds);
+        break;
+      case 'immunity':
+      case 'ecstasy':
+      case 'rage':
+        drawAbilityHitExample(target, item.id, increase, seconds);
+        break;
+      case 'subPower':
+      case 'refrain':
+        drawAbilityAttackExample(target, item.id, level, increase, seconds);
+        break;
+      case 'resonance': {
+        const t = seconds % 2;
+        drawAbilityShot(target, t - .3, 36, true);
+        const change = t >= .3 ? increase / 100 : 0;
+        previewBar(target, 12, 53, 126, .28 + change, '#729bd3');
+        previewBar(target, 12, 63, 126, .48 + change, '#729bd3');
+        demoLabel(target, `他武器のCT +${increase}%`, 12, 92, 13);
+        break;
+      }
+      case 'magnet':
+      case 'credit':
+        drawAbilityCoinExample(target, item.id, level, increase, seconds);
+        break;
+    }
+  }
+
+  function drawAbilityDodgeExample(target, id, increase, seconds) {
+    const moving = id === 'dash';
+    const duration = tuning.dodgeTime + (id === 'dodgeTime' ? increase : 0);
+    const elapsed = seconds % (tuning.dodgeTime + abilityTuning.buffTime + .9) - .3;
+    const progress = clamp(elapsed / duration, 0, 1);
+    const rolling = elapsed >= 0 && elapsed < duration;
+    const distance = tuning.speed * duration * (1 + (moving ? increase : 0) / 100);
+    const x = moving ? 22 + distance * progress * .48 : 76;
+    const projection = Math.cos(progress * Math.PI * 2);
+    drawShip(target, 'rapid', x, 50, .3, 1, projection);
+    if (rolling) {
+      target.beginPath();
+      target.arc(x, 50, 13, 0, Math.PI * 2);
+      target.strokeStyle = '#c0ffee';
+      target.lineWidth = 1;
+      target.stroke();
+    }
+    let label = `移動距離 ${formatValue(distance, 'px')}`;
+    if (id === 'dodgeTime') label = `回避無敵 ${formatValue(duration, '秒')}`;
+    if (id === 'zanshin') {
+      const remaining = increase && elapsed >= duration ? 1 - (elapsed - duration) / abilityTuning.buffTime : 0;
+      previewBar(target, 12, 69, 126, remaining, '#b397ff');
+      label = `火力 +${remaining > 0 ? increase : 0}%`;
+    }
+    demoLabel(target, label, 12, 92, 13);
+  }
+
+  function drawAbilityHitExample(target, id, increase, seconds) {
+    const immunity = tuning.hitImmunity + (id === 'immunity' ? increase : 0);
+    const cadence = immunity + .2;
+    const hits = id === 'ecstasy' ? 3 : 1;
+    const elapsed = seconds % (hits * cadence + abilityTuning.buffTime) - .4;
+    const count = clamp(Math.floor(elapsed / cadence) + 1, 0, hits);
+    const lastHitAge = count > 0 ? elapsed - (count - 1) * cadence : Infinity;
+    const invincible = lastHitAge < immunity;
+    const incoming = count < hits && (count * cadence - elapsed) <= .28;
+    target.save();
+    if (invincible && Math.floor(lastHitAge * 23) % 2) target.globalAlpha = .42;
+    drawShip(target, 'rapid', 47, 50, .36);
+    target.restore();
+    if (incoming) {
+      const gap = count * cadence - elapsed;
+      demoLabel(target, '•', 47 + gap * 290, 56, 20, '#ff857f');
+    }
+    if (lastHitAge < .18) demoLabel(target, '✦', 53, 46, 17, '#ff958a');
+    if (id === 'immunity') {
+      previewBar(target, 12, 69, 126, 1 - lastHitAge / immunity);
+      demoLabel(target, `被弾後無敵 ${formatValue(immunity, '秒')}`, 12, 92, 13);
+    } else {
+      const remaining = increase ? 1 - lastHitAge / abilityTuning.buffTime : 0;
+      if (id === 'rage') previewBar(target, 12, 69, 126, remaining, '#b397ff');
+      const bonus = id === 'ecstasy' ? increase * count : remaining > 0 ? increase : 0;
+      demoLabel(target, `${id === 'ecstasy' ? '累積火力' : '火力'} +${bonus}%`, 12, 92, 13);
+    }
+  }
+
+  function drawAbilityShot(target, age, y, enhanced = false) {
+    if (age < 0 || age >= .32) return;
+    const x = 34 + age * 265;
+    if (enhanced) {
+      for (const offset of weapons[0].special.lines) drawWeaponRound(target, 'rapid', x, y + offset * .4, 0, false, .65);
+    } else {
+      drawWeaponRound(target, 'rapid', x, y, 0, false, .7);
+    }
+  }
+
+  function drawAbilityAttackExample(target, id, level, increase, seconds) {
+    const elapsed = seconds % 2.2 - .26;
+    drawShip(target, 'rapid', 20, 50, .29);
+    demoFrame(target, 119, 43, 15, 14, false);
+    drawAbilityShot(target, elapsed, 50, id === 'refrain');
+    if (id === 'subPower') {
+      const multiplier = Math.min(1, weaponTuning.subPower + increase / 100);
+      const damage = weapons[0].damage * multiplier;
+      if (elapsed >= .32 && elapsed < .9) demoLabel(target, formatValue(damage, ''), 106, 41, 12, '#f7ca79');
+      demoLabel(target, `サブ威力 ${formatValue(multiplier * 100, '%')}`, 12, 92, 13);
+    } else {
+      const chance = level * abilityTuning.refrainChance;
+      if (level) drawAbilityShot(target, elapsed - abilityTuning.refrainDelay, 50, true);
+      if (level && elapsed >= abilityTuning.refrainDelay && elapsed < 1.4) {
+        demoLabel(target, '再発動例', 36, 71, 11, '#c7b4ff');
+      }
+      demoLabel(target, level ? `${formatValue(chance * 100, '%')}で${abilityTuning.refrainDelay}秒後` : '再発動なし', 12, 92, 13);
+    }
+  }
+
+  function drawAbilityCoinExample(target, id, level, increase, seconds) {
+    const magnet = id === 'magnet';
+    const value = economyTuning.bossDrops.at(-1);
+    const elapsed = Math.max(0, seconds % 2.2 - .24);
+    const scale = .36;
+    const start = magnet ? 31 : 83;
+    const playerX = 108;
+    const attracting = !magnet || level > 0;
+    const x = start + elapsed * scale * (attracting ? economyTuning.pickupSpeed : -economyTuning.driftSpeed);
+    const collected = attracting && x >= playerX - economyTuning.pickupRadius * scale;
+    drawShip(target, 'rapid', playerX, 53, .29);
+    if (collected) {
+      const awarded = value + Math.floor(value * increase / 100);
+      demoLabel(target, `◇ +${awarded}`, 42, 59, 14, '#f7ca79');
+    } else if (x > 10) {
+      demoLabel(target, '◆', x, 58, 13, '#f7ca79');
+    }
+    demoLabel(target, magnet ? level ? '吸引範囲 全画面' : `吸引範囲 ${economyTuning.magnet}px` :
+      `回収額 ${formatValue(100 + increase, '%')}`, 12, 92, 13);
   }
 
   function drawUpgradePreview(item, seconds) {

@@ -52,7 +52,9 @@
   dl { margin: 20px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 12px 10px; align-items: center; }
   dd { margin: 0; }
   #practice-info { margin-bottom: 18px; }
-  .key { background: #1d2b35; border: 1px solid var(--line); padding: 4px 6px; font-size: 11px; }
+  .key { background: #1d2b35; border: 1px solid var(--line); padding: 4px 6px; font-size: 11px; white-space: nowrap; }
+  .copy-block { display: grid; gap: .65em; max-inline-size: 36ic; line-break: strict; }
+  .controls-list { margin-top: 16px; align-items: baseline; }
   nav { border-top: 1px solid var(--line); }
   nav button:last-child, .primary { background: #1a3836; border-color: #497e72; }
   .credits { color: var(--gold); font-size: 19px; display: block; margin: 5px 0 20px; }
@@ -88,9 +90,21 @@
   .slot { position: relative; }
   .slot .purchase-badge { position: absolute; z-index: 1; inset: auto -3px -6px; background: #284d43; color: #ccfff0;
     border: 1px solid #7bdbc4; padding: 1px 2px; text-align: center; font-size: 8px; white-space: nowrap; pointer-events: none; }
-  .preview { border: 1px solid var(--line); padding: 12px; background: #101920; }
+  .preview { min-width: 0; border: 1px solid var(--line); padding: 14px; background: #101920; }
   .preview canvas { margin-top: 10px; background: #0b131c; }
   .preview button { margin-top: 12px; }
+  .detail-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+  .detail-rows > div { display: grid; grid-template-columns: minmax(5.5em, 43%) minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 7px 0; }
+  .detail-rows > div + div { border-top: 1px solid var(--line); }
+  .detail-rows dt { font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.5; }
+  .detail-rows dd { color: var(--ink); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; line-break: strict; }
+  .initial-summary { margin: 0 0 16px; max-width: 640px; }
+  .initial-summary h3 { margin: 0 0 5px; font-size: 16px; }
+  .initial-summary .detail-rows > div { grid-template-columns: minmax(5.5em, 8em) minmax(0, 1fr); }
+  @container (max-width: 240px) {
+    .detail-rows > div { grid-template-columns: minmax(0, 1fr); }
+  }
+  .preview { container-type: inline-size; }
   .panel { padding: clamp(22px, 5vw, 52px); }
   .panel h2 { margin-bottom: 14px; }
   .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
@@ -140,6 +154,7 @@
     .top { padding-inline: 8px; gap: 6px; flex-wrap: wrap; }
     .layout, .guide-layout, .choices, .shop, .result-main, .result-stats { grid-template-columns: 1fr; }
     .result { aspect-ratio: auto; }
+    nav { flex-wrap: wrap; gap: 8px; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
     .slots { max-width: 190px; }
   }
@@ -180,7 +195,7 @@
           </div>
           <div class="pause-panel" id="end-confirm" hidden>
             <h2>現在のプレイを終了しますか？</h2>
-            <p>武器・アビリティ・基礎強化・HP・SPが初期化されます。所持通貨は次のプレイに引き継がれます。</p>
+            <div class="copy-block"><p>武器・アビリティ・基礎強化・HP・SPが初期化されます。</p><p>所持通貨は次の周回に引き継がれます。</p></div>
             <output class="credits" id="end-credit"></output>
             <div class="end-actions"><button type="button" id="end-cancel">CANCEL</button><button type="button" class="danger" id="end-accept">END RUN</button></div>
           </div>
@@ -189,7 +204,9 @@
           <header><h1>SHOP</h1></header>
           <div><div class="label">STOCK</div><div class="stock" id="stock"></div><button type="button" id="reroll"></button><div class="label">UPGRADES</div><div class="upgrades" id="upgrades"></div></div>
           <div class="preview">
-            <div class="label">PREVIEW</div><h2 id="preview-title"></h2><p id="preview-text"></p>
+            <div class="label">PREVIEW</div><h2 id="preview-title"></h2>
+            <p id="preview-hint" hidden>商品や所持品を選ぶと、効果や強化内容を確認できます。</p>
+            <dl class="detail-rows" id="preview-text" hidden></dl>
             <canvas id="demo" width="320" height="112" aria-label="攻撃デモ" hidden></canvas>
             <button type="button" class="primary" id="buy" hidden></button>
           </div>
@@ -200,8 +217,8 @@
         <div id="practice-info">
           <span class="label">CONTROLS</span>
           <h1 id="practice-title"></h1>
-          <p id="practice-text"></p>
-          <dl><dt><kbd class="key" id="practice-keys"></kbd></dt><dd id="practice-action"></dd></dl>
+          <div class="copy-block" id="practice-text"></div>
+          <dl class="controls-list"><dt><kbd class="key" id="practice-keys"></kbd></dt><dd id="practice-action"></dd></dl>
         </div>
         <div id="battle-credit"><span class="label">CREDIT</span><output class="credits" id="credit">0</output></div>
         <div id="weapon-hud"><span class="label">WEAPONS</span><div class="slots" id="slots"></div><p id="weapon-name"></p></div>
@@ -217,15 +234,15 @@
     <div class="guide-cover" id="guide-cover">
       <canvas id="guide-ship" width="120" height="68" aria-hidden="true"></canvas>
       <span class="label">HOW TO PLAY</span><h1>操作ガイド</h1>
-      <p>武器を切り替え、敵弾を回避しながら戦います。通貨を集め、ショップで自機を強化しましょう。</p>
+      <div class="copy-block"><p>武器を切り替え、敵弾を回避しながら戦います。</p><p>通貨を集めて、ショップで自機を強化しましょう。</p></div>
     </div>
-    <div class="guide-copy" id="guide-copy" hidden><span class="label">HOW TO PLAY</span><h2 id="guide-title"></h2><p id="guide-text"></p><p id="guide-detail"></p></div>
+    <div class="guide-copy" id="guide-copy" hidden><span class="label">HOW TO PLAY</span><h2 id="guide-title"></h2><div class="copy-block" id="guide-text"></div></div>
     <nav><button type="button" id="back">← BACK</button><div class="guide-dots" id="guide-dots"></div><button type="button" id="guide-exit" hidden>RETURN TO PAUSE</button><button type="button" id="start">NEXT →</button></nav>
   </section>
   <section id="select" class="panel" hidden>
     <header class="select-head"><h2>初期武器を選択</h2><div><span class="label">CARRYOVER CREDIT</span><output class="credits" id="initial-credit"></output></div></header>
     <div class="choices" id="choices"></div>
-    <p id="initial-detail"></p>
+    <div class="initial-summary"><h3 id="initial-name"></h3><dl class="detail-rows" id="initial-detail"></dl></div>
     <nav class="select-foot"><button type="button" id="select-back">← BACK</button><button type="button" id="launch" class="primary">START →</button></nav>
   </section>
   <section id="result" class="panel result" hidden>
@@ -312,12 +329,18 @@
   const starterWeapons = weapons.filter(({ id }) => ['rapid', 'spread', 'homing', 'vertical', 'laser'].includes(id));
   const guide = [
     null,
-    { title: '移動と自動攻撃', text: '弾は自動で右へ飛びます。自機を動かして標的に軸を合わせましょう。', keys: 'WASD', action: '移動' },
-    { title: '武器切替・サブ・強化攻撃', text: '別の武器に切り替えると、満タンのCTを使って強化攻撃が出ます。サブ武器はメインと同時に通常攻撃します。', keys: 'J / K', action: '練習用の2つの武器を切り替える' },
-    { title: '回避', text: '敵弾が近づいたらSpace。短時間だけ無敵になり、敵弾や敵本体をすり抜けます。リングが一周すると再び回避できます。', keys: 'SPACE', action: '回避' },
-    { title: 'SPと特殊スキル', text: '能動回避中に敵弾をすり抜けるとSPを獲得します。＋はHP回復、◉は衝撃波、ϟはCT加速です。', keys: 'SHIFT / ENTER', action: '選択 / 発動' },
-    { title: '通貨とショップ', text: '敵が落とした通貨に近づくと吸引します。通常戦終了時に画面内の残りを自動回収します。', detail: '商品を選んでBUY。REROLLは未購入の商品だけを再抽選します。常設のHP・DMG・DODGE・SUBは同じショップで繰り返し購入できます。' },
-    { title: 'ゲームの進行', text: '通常戦4回ごとにボスが登場し、15フェイズ目のボスを倒すとクリアです。Esc / Pで一時停止できます。', detail: 'クリア・ゲームオーバー・途中終了のいずれでも残金を次の周回に持ち越します。装備と強化は周回ごとに初期化されます。' },
+    { title: '移動と自動攻撃', keys: 'WASD', action: '自機を移動',
+      paragraphs: ['弾は自動で右へ飛びます。', '自機を動かして、標的と高さを合わせましょう。'] },
+    { title: '武器切替・サブ・強化攻撃', keys: 'J / K', action: '練習用の武器を切り替える',
+      paragraphs: ['CTが満タンの武器に切り替えると、強化攻撃が出ます。', 'サブ枠があれば、最近メインで使った武器も自動で通常攻撃します。'] },
+    { title: '回避', keys: 'SPACE', action: '回避して敵弾をすり抜ける',
+      paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
+    { title: 'SPと特殊スキル', keys: 'SHIFT / ENTER', action: 'スキルを選択 / 発動',
+      paragraphs: ['回避中に敵弾をすり抜けるとSPを獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '＋ HP回復　◉ 衝撃波　ϟ CT加速'] },
+    { title: '通貨とショップ',
+      paragraphs: ['敵が落とした通貨は、近づくと回収できます。通常戦の終了時には、画面内の残りも自動回収します。', '商品を選んでBUYで購入します。REROLLは未購入の商品を再抽選します。', '常設のHP・DMG・DODGE・SUBは、同じショップで繰り返し購入できます。'] },
+    { title: 'ゲームの進行',
+      paragraphs: ['通常戦4回ごとにボスが登場します。15フェイズ目のボスを倒すとクリアです。', 'クリア・ゲームオーバー・途中終了のいずれでも、残金を次の周回に持ち越します。', '装備と強化は周回ごとに初期化されます。戦闘中はEsc / Pで一時停止できます。'] },
   ];
   const finalGuidePage = guide.length - 1;
   const copyRate = [1, .85, .7];
@@ -377,18 +400,25 @@
     { id: 'dodgeCt', name: '回避CT加速', text: '回避の充填速度', max: 3, price: 10, step: 15 },
     { id: 'magnet', name: '磁石', text: '画面全体の通貨を吸引', max: 1, price: 18 },
     { id: 'credit', name: '通貨増加', text: '通貨の回収倍率', max: 3, price: 9, step: 20 },
-    { id: 'dodgeTime', name: '回避延長', text: '回避時間', max: 3, price: 9, step: 0.08 },
+    { id: 'dodgeTime', name: '回避延長', text: '回避の無敵時間', max: 3, price: 9, step: 0.08,
+      detail: [['回避演出', '回転がゆっくりになり、1回転するまで無敵が続く']] },
     { id: 'immunity', name: '無敵延長', text: '被弾後の無敵時間', max: 3, price: 8, step: 0.1 },
-    { id: 'autoSp', name: 'SP自動獲得', text: '戦闘中に1SPを獲得する間隔', max: 3, price: 10, step: -1 },
-    { id: 'refrain', name: 'REFRAIN', text: '強化攻撃時に21%の確率で0.5秒後に再発動する。再発動から連鎖することもある', max: 1, price: 25 },
-    { id: 'resonance', name: '共鳴', text: '強化攻撃時に他武器のCTを蓄積', max: 3, price: 13, step: 4 },
-    { id: 'ecstasy', name: 'ECSTASY', text: '被弾するたびにフェイズ終了まで火力を加算', max: 3, price: 13, step: 5 },
-    { id: 'zanshin', name: '残心', text: '回避終了後の火力を増加', max: 3, price: 12, step: 12 },
-    { id: 'rage', name: '逆上', text: '被弾後の火力を増加', max: 3, price: 11, step: 15 },
+    { id: 'autoSp', name: 'SP自動獲得', text: 'SP獲得間隔', max: 3, price: 10, step: -1,
+      detail: [['効果', '戦闘中、一定時間ごとに1 SPを得る']] },
+    { id: 'refrain', name: 'REFRAIN', text: '強化攻撃を0.5秒後に再発動', max: 1, price: 25,
+      detail: [['発動率', '強化攻撃1回につき21%'], ['連鎖', '再発動した強化攻撃も抽選対象']] },
+    { id: 'resonance', name: '共鳴', text: '他武器のCT蓄積率', max: 3, price: 13, step: 4,
+      detail: [['発動条件', '強化攻撃が発動したとき']] },
+    { id: 'ecstasy', name: 'ECSTASY', text: '被弾1回あたりの火力上昇', max: 3, price: 13, step: 5,
+      detail: [['発動条件', 'ダメージを受けるたびに加算'], ['持続', 'フェイズ終了まで']] },
+    { id: 'zanshin', name: '残心', text: '火力上昇', max: 3, price: 12, step: 12,
+      detail: [['発動条件', '回避の無敵時間が終わったとき']] },
+    { id: 'rage', name: '逆上', text: '火力上昇', max: 3, price: 11, step: 15,
+      detail: [['発動条件', 'ダメージを受けたとき']] },
   ];
   const consumables = [
-    { id: 'heal', name: 'HP回復', text: '購入時に最大HPの15%を回復', price: 7 },
-    { id: 'barrier', name: 'バリア', text: '次のフェイズ中の被ダメージを10%軽減', price: 8 },
+    { id: 'heal', name: 'HP回復', text: '最大HPの15%を回復', price: 7, detail: [['発動', '購入直後']] },
+    { id: 'barrier', name: 'バリア', text: '被ダメージを10%軽減', price: 8, detail: [['持続', '次のフェイズ終了まで']] },
   ];
   const abilitySpecs = Object.fromEntries(abilities.map((item) => [item.id, item]));
   const barrierIcon = document.createElement('span');
@@ -1789,7 +1819,27 @@
     return `${Number(value.toFixed(2))}${suffix}`;
   }
 
-  function effectText(item, level, showNext) {
+  function beforeAfter(format, level, showNext) {
+    return showNext ? `${format(level)} → ${format(level + 1)}` : format(level);
+  }
+
+  function renderDetailRows(target, rows) {
+    target.replaceChildren(...rows.map(([label, value]) => {
+      const row = document.createElement('div');
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = label;
+      detail.textContent = value;
+      row.append(term, detail);
+      return row;
+    }));
+  }
+
+  function weaponDetails(item) {
+    return [['通常攻撃', item.text], ['強化攻撃', item.specialText]];
+  }
+
+  function effectDetails(item, level, showNext) {
     const values = {
       hp: [maxHp() - level * item.step, ''], damage: [0, '%'], dodge: [1, '回分'], sub: [0, '枠'],
       maxHp: [maxHp() - level * item.step, ''], dash: [100, '%'], subPower: [50, '%'],
@@ -1798,15 +1848,19 @@
       resonance: [0, '%'],
       ecstasy: [0, '%'], zanshin: [0, '%'], rage: [0, '%'],
     };
-    if (item.id === 'autoSp') return level === 0 ? `${item.text} ${showNext ? '5秒' : '—'}` :
-      `${item.text} ${6 - level}秒${showNext ? ` → ${5 - level}秒` : ''}`;
-    const scale = values[item.id];
-    if (!scale) return item.text;
-    const [base, suffix] = scale;
-    const cap = item.id === 'subPower' ? 100 : Infinity;
-    const format = (lv) => formatValue(Math.min(cap, base + lv * item.step), suffix);
-    const duration = item.id === 'zanshin' || item.id === 'rage' ? `（${abilityBuffTime}秒）` : '';
-    return `${item.text} ${format(level)}${showNext ? ` → ${format(level + 1)}` : ''}${duration}`;
+    let effect = ['効果', item.text];
+    if (item.id === 'autoSp') {
+      const interval = (lv) => lv === 0 ? 'なし' : `${6 + lv * item.step}秒`;
+      effect = [item.text, beforeAfter(interval, level, showNext)];
+    } else if (values[item.id]) {
+      const [base, suffix] = values[item.id];
+      const cap = item.id === 'subPower' ? 100 : Infinity;
+      const format = (lv) => formatValue(Math.min(cap, base + lv * item.step), suffix);
+      effect = [item.text, beforeAfter(format, level, showNext)];
+    }
+    const rows = [effect, ...(item.detail ?? [])];
+    if (item.id === 'zanshin' || item.id === 'rage') rows.push(['持続', `${abilityBuffTime}秒。再発動で残り時間を更新`]);
+    return rows;
   }
 
   function renderPreview() {
@@ -1821,28 +1875,35 @@
       card.setAttribute('aria-pressed', String(card.dataset.item === `${selection?.type}:${selection?.index}`));
     }
     get('preview-title').textContent = item?.name ?? '商品を選択';
-    if (!item) {
-      get('preview-text').textContent = '購入前に効果と価格を確認できます。';
-      return;
-    }
+    get('preview-hint').hidden = !!item;
+    const details = get('preview-text');
+    details.hidden = !item;
+    if (!item) return;
     const isSold = selection.type === 'stock' && game.shop.stock[selection.index].sold;
     const level = selection.type === 'ownedWeapon' ? ownedWeapon(item.id).level :
       selection.type === 'ownedAbility' ? game.abilities.get(item.id) : itemLevel(item);
     const showNext = purchasing && !isSold && level < item.max;
+    const levelName = (lv) => `Lv.${lv}`;
+    let rows;
     if (item.id === 'deception') {
-      const copyLevel = level || 1;
       const rate = (lv) => formatValue(copyRate[lv - 1] * 100, '%');
-      const timing = level && showNext ? `${rate(level)} → ${rate(level + 1)}` : rate(copyLevel);
-      get('preview-text').textContent = `${item.text}。強化時は${item.specialText}。発動間隔・CTはコピー元の${timing}。`;
+      rows = [
+        ...weaponDetails(item),
+        ['発動条件', '対応する攻撃の履歴があるとき'],
+        ['発動間隔・CT', `コピー元の${beforeAfter(rate, level || 1, !!level && showNext)}`],
+      ];
     } else if (demoWeapon) {
       const damage = (lv) => formatValue(item.damage * levelPower(lv), '');
-      const shown = level || 1;
-      const stats = level && showNext ? `Lv.${level} → ${level + 1} / 威力 ${damage(level)} → ${damage(level + 1)}` : `Lv.${shown} / 威力 ${damage(shown)}`;
-      get('preview-text').textContent = `${item.text}。強化攻撃は${item.specialText}。${stats}`;
+      rows = [...weaponDetails(item), ['基本威力', beforeAfter(damage, level || 1, !!level && showNext)]];
     } else {
-      const prefix = ['basic', 'ownedAbility'].includes(selection.type) || item.type === 'ability' ? `Lv.${level} ` : '';
-      get('preview-text').textContent = prefix + effectText(item, level, showNext);
+      rows = effectDetails(item, level, showNext);
     }
+    if (demoWeapon) {
+      rows.push(['レベル', beforeAfter(levelName, level || 1, !!level && showNext)]);
+    } else if (selection.type !== 'stock' || item.type === 'ability') {
+      rows.push(['レベル', beforeAfter(levelName, level, showNext)]);
+    }
+    renderDetailRows(details, rows);
     if (purchasing) {
       const cost = price(item);
       buy.textContent = isSold ? '購入済み' : !showNext ? 'MAX' : `BUY ◇ ${cost}`;
@@ -2394,7 +2455,16 @@
     selectedStarter = index;
     starterChoices.forEach(({ button }, i) => button.setAttribute('aria-pressed', String(i === index)));
     const weapon = starterChoices[index].weapon;
-    get('initial-detail').textContent = `選択中 ${weapon.name} · 通常攻撃 ${weapon.text} · 強化攻撃 ${weapon.specialText}`;
+    get('initial-name').textContent = `選択中 ${weapon.name}`;
+    renderDetailRows(get('initial-detail'), weaponDetails(weapon));
+  }
+
+  function renderParagraphs(target, paragraphs) {
+    target.replaceChildren(...paragraphs.map((text) => {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      return paragraph;
+    }));
   }
 
   function guidePosition(id) {
@@ -2415,7 +2485,7 @@
     if (guidePage >= 1 && guidePage <= 4) {
       const lesson = guide[guidePage];
       get('practice-title').textContent = lesson.title;
-      get('practice-text').textContent = lesson.text;
+      renderParagraphs(get('practice-text'), lesson.paragraphs);
       get('practice-keys').textContent = lesson.keys;
       get('practice-action').textContent = lesson.action;
       guidePosition('practice-dots');
@@ -2426,10 +2496,9 @@
     get('guide-copy').hidden = guidePage === 0;
     get('back').disabled = guidePage === 0;
     if (guidePage) {
-      const { title, text, detail } = guide[guidePage];
+      const { title, paragraphs } = guide[guidePage];
       get('guide-title').textContent = title;
-      get('guide-text').textContent = text;
-      get('guide-detail').textContent = detail;
+      renderParagraphs(get('guide-text'), paragraphs);
     }
     get('start').textContent = guidePage === finalGuidePage ? pausedRun ? 'RETURN TO PAUSE' : 'START →' : 'NEXT →';
     guidePosition('guide-dots');

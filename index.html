@@ -631,6 +631,7 @@
   ];
   const phasesPerSector = 5;
   const phaseDurations = [45, 60, 75];
+  const wavePacing = [[.2, 1.25], [.45, .85], [.6, 1.8], [.9, .65], [Infinity, 1.5]];
   const finishingDuration = 10;
   const transitionDurations = { ready: 1.5, warning: 3, clear: 1.55, 'boss-defeat': 2.5, 'game-over': 2.5, 'game-clear': 2.5 };
   const bosses = [
@@ -1299,8 +1300,15 @@
     const front = available.filter((formation) => formation.sector === zone);
     const pool = zone > 0 && Math.random() < enemyTuning.lateFormationChance ? front : available;
     const formation = pool[Math.floor(Math.random() * pool.length)];
-    game.queue = formation.entries.map(([type, lane, delay, side = 'right']) => ({ type, lane, delay, side, rank: enemyRank(zone) }));
-    game.nextWave = game.time + (game.practice ? 4.1 : formation.duration + random(...enemyTuning.waveJitter) - ((game.phase - 1) % phasesPerSector) * enemyTuning.intraSectorWaveStep);
+    game.queue.push(...formation.entries.map(([type, lane, delay, side = 'right']) => ({ type, lane, delay, side, rank: enemyRank(zone) })));
+    if (game.practice) {
+      game.nextWave = game.time + 4.1;
+    } else {
+      const progress = game.time / phaseDurations[zone];
+      const [, multiplier] = wavePacing.find(([end]) => progress < end);
+      const interval = formation.duration + random(...enemyTuning.waveJitter) - ((game.phase - 1) % phasesPerSector) * enemyTuning.intraSectorWaveStep;
+      game.nextWave = game.time + interval * multiplier;
+    }
     game.wave += 1;
   }
 

@@ -371,8 +371,23 @@
     chain: { speed: [780, 940], life: 2.6, range: [240, 310], hops: [3, 5], radius: [6, 19], rangeGrowth: 25, hopGrowth: 1 },
     stigma: { life: [1.5, 2.25], radius: [61, 105], growth: 8, pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [1, 7], growth: [1, 2], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
-    sword: { secondDelay: .19, rollBackTime: .24, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29] },
+    sword: { secondDelay: .19, enhancedDelay: .40, turnTime: .08, radius: 70, enhancedSecondRadius: 116, growth: 8, thickness: [22, 29] },
   };
+  const weaponVisuals = {
+    rapid: { outerRadius: 4.5, coreRadius: 2.6 },
+    spread: { length: 12, width: 12, volleys: 3, interval: .085 },
+    homing: { length: 15, width: 12 },
+    slash: { drawTime: .14, fade: .30, scale: [.8, 1] },
+    sword: { drawTime: .17, backDrawTime: .12, fade: .23 },
+    blast: { flash: [.19, .43], wave: [.49, .78], core: .38, secondDelay: .07, secondWave: .62 },
+    vertical: { aim: .22, beam: [.62, .77] },
+    laser: { lengthFraction: .35, extension: .10, hold: .50 },
+    punish: { opening: .20, dissolve: .04, reform: .05, overlap: .02 },
+    copy: { core: '#080a10', edge: '#d9baff', glow: '#a579e8' },
+  };
+  const basicPreviewTiming = { period: 3.5, change: 1.2, duration: .5 };
+  const weaponPreviewTiming = { normal: 2, period: 4.65, leadIn: .14 };
+  const dodgeRingColors = ['#80edd3', '#99aaff', '#f7ca79'];
   const enemyTuning = {
     lateFormationChance: .66, rankOneCutoff: [.16, .34, .68], rankTwoChance: .24, rankStartPhase: 3,
     waveJitter: [-.2, .35], intraSectorWaveStep: .10, waveAmplitude: 44, waveFrequency: 4,
@@ -410,16 +425,16 @@
   get('sp').setAttribute('aria-valuemax', specialTuning.maxSp);
   const weapons = [
     { id: 'rapid', price: 11, name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
-    { id: 'spread', price: 13, name: '拡散砲', text: '前方に扇状の散弾', specialText: '全周に散弾を発射', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: 1, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
+    { id: 'spread', price: 13, name: '拡散砲', text: '前方に扇状の散弾', specialText: '角度をずらしながら全周に3斉射', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: weaponVisuals.spread.volleys, delay: weaponVisuals.spread.interval, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
     { id: 'homing', price: 15, name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', mark: '◈', pattern: [-.12, .12], interval: .36, damage: 11, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
     { id: 'slash', price: 17, name: 'とおり雨', text: '前方に「つ」形の斬撃を出す', specialText: '大きな斬撃が手前から奥へ走る', color: '#9ee2ff', mark: '⌢', attack: 'slash', interval: .62, damage: 38, ct: 7, special: { volleys: 4, delay: .12 } },
     { id: 'blast', price: 11, name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', mark: '✷', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
-    { id: 'vertical', price: 13, name: '青の狭間', text: '起点弾の命中地点か射程限界で縦ビームを出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', mark: '│', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
-    { id: 'laser', price: 15, name: '放課後の速度', text: '前方へ有限長の貫通レーザーを撃つ', specialText: 'より長く太い高威力のレーザー', color: '#f6f487', mark: '═', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
+    { id: 'vertical', price: 13, name: '青の狭間', text: '前方を照準し、縦に貫く光柱を出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', mark: '│', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
+    { id: 'laser', price: 15, name: '放課後の速度', text: '前方へ深紅の貫通レーザーを撃つ', specialText: '画面右端まで伸びる太いレーザー', color: '#f6f487', mark: '═', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
     { id: 'chain', price: 17, name: '近くの狙撃', text: '最寄りの敵へ弾を飛ばし、別の敵へ連鎖する', specialText: '大型の徹甲弾が移動経路上の敵にも当たる', color: '#9bd2fa', subOpacity: .8, mark: '⌁', attack: 'chain', interval: 1.05, damage: 33, ct: 8, special: { volleys: 1 } },
     { id: 'stigma', price: 11, name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, mark: '●', attack: 'stigma', interval: .95, damage: 14, ct: 8, special: { volleys: 1 } },
     { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', mark: '»', attack: 'punish', interval: .68, damage: 47, ct: 7, special: { volleys: 1 } },
-    { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げの後に反転して斬る', color: '#83f4ce', mark: '†', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: weaponTuning.sword.secondDelay } },
+    { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', mark: '†', attack: 'sword', interval: .8, damage: 35, ct: 7, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
     { id: 'deception', price: 17, name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff', mark: '▱' },
   ];
   const starterWeapons = weapons.filter(({ id }) => ['rapid', 'spread', 'homing', 'vertical', 'laser'].includes(id));
@@ -842,20 +857,21 @@
     if (game.abilities.has('refrain') && Math.random() < abilityTuning.refrainChance) {
       game.repeats.push({ weapon, source, time: abilityTuning.refrainDelay });
     }
-    burst(game.player.x, game.player.y, spec.color, 18);
+    burst(game.player.x, game.player.y, weapon.spec.id === 'deception' ? weaponVisuals.copy.glow : spec.color, 18);
   }
 
   function volleyCount(spec, level, enhanced) {
     return enhanced ? spec.special.volleys + (spec.burst ? level - 1 : 0) : spec.burst ?? 1;
   }
 
-  function volleyAngles(spec, level, enhanced) {
+  function volleyAngles(spec, level, enhanced, index = 0) {
     const base = enhanced ? spec.special.angles : spec.pattern;
-    if (level === 1 || spec.burst) return base;
-    if (enhanced && !spec.homing) {
+    if (enhanced && spec.id === 'spread') {
       const count = base.length + (level - 1) * weaponTuning.radialLevelCount;
-      return Array.from({ length: count }, (_, i) => i * Math.PI * 2 / count);
+      const offset = index / spec.special.volleys;
+      return Array.from({ length: count }, (_, i) => (i + offset) * Math.PI * 2 / count);
     }
+    if (level === 1 || spec.burst) return base;
     const extra = (spec.homing ? weaponTuning.homingLevelAngle : weaponTuning.fanLevelAngle) * (level - 1);
     return [base[0] - extra, ...base, base.at(-1) + extra];
   }
@@ -864,14 +880,15 @@
     if (!source) return;
     const { x, y } = game.player;
     const { spec, level } = source;
+    const copied = weapon.spec.id === 'deception';
     const opacity = secondary ? spec.subOpacity ?? weaponTuning.subOpacity : 1;
     const damage = spec.damage * levelPower(level) * damageMultiplier() * multiplier * (enhanced ? weaponTuning.enhancedPower : 1);
     if (spec.attack) {
-      if (fireSpecialPattern({ x, y, weapon, spec, source, damage, enhanced, index, color: spec.color, opacity, secondary, level, multiplier }, spec.attack) === false) return;
+      if (fireSpecialPattern({ x, y, weapon, spec, source, damage, enhanced, index, color: spec.color, copied, opacity, secondary, level, multiplier }, spec.attack) === false) return;
     } else {
-      const angles = volleyAngles(spec, level, enhanced);
+      const angles = volleyAngles(spec, level, enhanced, index);
       angles.forEach((angle, i) => {
-        game.shots.push({ weapon, spec, damage, enhanced, opacity, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: weaponTuning.projectileLife });
+        game.shots.push({ weapon, spec, damage, enhanced, opacity, copied, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: weaponTuning.projectileLife });
       });
       if (index === 0) shakeWeapon(spec, enhanced, 'shot');
     }
@@ -887,17 +904,20 @@
       const center = { x: x + profile.offset[mode] + index * profile.step, y };
       const radius = profile.radius[mode] + size * profile.growth;
       strikeArc(attack, center, radius, -profile.angle, profile.angle, profile.thickness[mode]);
+      const fx = weaponVisuals.slash;
+      addEffect(attack, 'rainCut', fx.drawTime + fx.fade, { ...center, radius: radius * fx.scale[mode], drawTime: fx.drawTime, fade: fx.fade });
     } else if (pattern === 'blast') {
       const center = { x: x + profile.offset[mode], y };
       const radius = profile.radius[mode] + size * profile.growth;
       damageArea(attack, (enemy) => hitsEnemy(center, enemy, radius));
-      addEffect(attack, 'blast', .27, { ...center, radius });
+      addEffect(attack, 'weaponBlast', weaponVisuals.blast.wave[mode], { ...center, radius, enhanced });
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'explosion');
     } else if (pattern === 'vertical') {
       game.shots.push({ ...attack, x: x + 15, angle: 0, life: profile.life[mode], kind: pattern });
     } else if (pattern === 'laser') {
       game.shots.push({ ...attack, x: x + 15, origin: x, angle: 0, life: profile.life, kind: pattern, hits: new Set(),
         length: profile.length[mode] + size * profile.lengthGrowth, radius: profile.radius[mode] + size * profile.radiusGrowth });
+      addLaserVisual(attack, x + 15, width, profile.radius[mode] + size * profile.radiusGrowth);
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot');
     } else if (pattern === 'chain') {
       const shot = { ...attack, kind: 'chain', life: profile.life, range: profile.range[mode] + size * profile.rangeGrowth,
@@ -919,17 +939,22 @@
       for (let i = 0; i < count; i += 1) {
         const shotY = clamp(target.y + (i - (count - 1) / 2) * profile.spacing[mode], 5, height - 5);
         const angle = Math.atan2(target.y - shotY, target.x - back);
-        game.shots.push({ ...attack, x: back, y: shotY, angle, life: profile.life, damage: attack.damage * profile.damageScale[mode] });
-        addEffect(attack, 'portal', .23, { x: back, y: shotY, radius: enhanced ? 12 : 8 });
+        const spread = count === 1 ? Math.sin(game.time * 13) * .65 : ((i / (count - 1)) * 2 - 1) * .65;
+        game.shots.push({ ...attack, x: back, y: shotY, angle, life: profile.life, damage: attack.damage * profile.damageScale[mode],
+          warp: { x, y, spread, age: 0 } });
       }
     } else if (pattern === 'sword') {
       const angle = Math.PI / 6;
       const [from, to] = index === 0 ? [4 * angle, -angle] : enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle];
       const radius = (index === 1 && enhanced ? profile.enhancedSecondRadius : profile.radius) + size * profile.growth;
-      strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode], true);
+      strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode]);
+      const backStrike = enhanced && index === 1;
+      const fx = weaponVisuals.sword;
+      const drawTime = backStrike ? fx.backDrawTime : fx.drawTime;
+      addEffect(attack, 'swordCut', drawTime + fx.fade, { x, y, radius, from, to, drawTime, fade: fx.fade, backStrike });
       if (index === 0 && !enhanced) game.volleys.push({ weapon: attack.weapon, source: attack.source, multiplier: attack.multiplier, secondary: attack.secondary, index: 1, time: profile.secondDelay, enhanced: false });
       if (index === 1 && enhanced) {
-        game.player.mirroredFor = profile.rollBackTime;
+        game.player.mirroredFor = 0;
         shakeWeapon(attack.spec, enhanced, 'slash', (from + to) / 2 + Math.sign(to - from) * Math.PI / 2);
       }
     }
@@ -943,16 +968,22 @@
   }
 
   function addEffect(attack, kind, life, geometry) {
-    game.effects.push({ kind, color: attack.color, opacity: attack.opacity, ...geometry, life, duration: life });
+    game.effects.push({ kind, color: attack.color, opacity: attack.opacity, copied: attack.copied, ...geometry, life, duration: life });
   }
 
-  function strikeArc(attack, center, radius, from, to, thickness, sword = false) {
+  function strikeArc(attack, center, radius, from, to, thickness) {
     const points = Array.from({ length: 13 }, (_, i) => {
       const angle = from + (to - from) * i / 12;
       return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
     });
     damageArea(attack, (enemy) => points.some((point) => hitsEnemy(point, enemy, thickness / 2)));
-    addEffect(attack, 'arc', .24, { ...center, radius, from, to, thickness, reversed: from > to, sword });
+  }
+
+  function addLaserVisual(attack, x, edge, radius) {
+    const { extension, hold, lengthFraction } = weaponVisuals.laser;
+    const length = edge * lengthFraction;
+    const life = attack.enhanced ? extension + hold : (edge - x + length) / weaponTuning.laser.speed;
+    addEffect(attack, 'laserLight', life, { x, y: attack.y, edge, length, radius, enhanced: attack.enhanced });
   }
 
   function updateWeapons(dt) {
@@ -1010,6 +1041,10 @@
       else game.volleys.push(volley);
       if (game.transition) return;
     }
+    game.player.mirroredFor = game.volleys.reduce((remaining, volley) => {
+      const turns = volley.enhanced && volley.index === 1 && volley.source?.spec.id === 'sword';
+      return turns && volley.time <= weaponTuning.sword.turnTime ? Math.max(remaining, volley.time) : remaining;
+    }, 0);
   }
 
   function gainSp(amount) {
@@ -1477,6 +1512,15 @@
         if (game.transition) break;
         continue;
       }
+      let travel = dt;
+      if (shot.warp) {
+        const fx = weaponVisuals.punish;
+        const launch = fx.opening + fx.dissolve + fx.reform - fx.overlap;
+        shot.warp.age += dt;
+        if (shot.warp.age < launch) continue;
+        travel = shot.warp.age - launch;
+        shot.warp = null;
+      }
       const spec = shot.spec ?? shot.weapon.spec;
       if (spec.homing) {
         const target = nearestEnemy(shot);
@@ -1486,17 +1530,34 @@
           shot.angle += clamp(turn, -weaponTuning.homingTurn * dt, weaponTuning.homingTurn * dt);
         }
       }
-      shot.x += Math.cos(shot.angle) * weaponTuning.projectileSpeed * dt;
-      shot.y += Math.sin(shot.angle) * weaponTuning.projectileSpeed * dt;
-      shot.life -= dt;
+      shot.x += Math.cos(shot.angle) * weaponTuning.projectileSpeed * travel;
+      shot.y += Math.sin(shot.angle) * weaponTuning.projectileSpeed * travel;
+      shot.life -= travel;
       const hit = game.enemies.find((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, weaponTuning.projectileRadius));
       if (!hit) continue;
       damageEnemy(hit, shot.damage, shot.weapon);
       shot.life = 0;
-      if (hit.hp > 0) burst(shot.x, shot.y, spec.color, 4);
+      if (hit.hp > 0) burst(shot.x, shot.y, shot.copied ? weaponVisuals.copy.glow : spec.color, 4);
     }
     game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, shot.kind === 'laser' ? shot.length : 22));
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
+  }
+
+  function verticalAim(shot) {
+    const { speed, seedRadius } = weaponTuning.vertical;
+    let x = clamp(shot.x + shot.life * speed, shot.x, width);
+    const take = (point, radius) => {
+      const dy = shot.y - point.y;
+      if (Math.abs(dy) >= radius) return;
+      const dx = Math.sqrt(radius ** 2 - dy ** 2);
+      if (point.x + dx >= shot.x) x = Math.min(x, Math.max(shot.x, point.x - dx));
+    };
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0) continue;
+      take(enemy, enemy.radius + seedRadius);
+      enemy.parts?.forEach((part) => take(part, bossTuning.prism.partRadius + seedRadius));
+    }
+    return { x, seconds: (x - shot.x) / speed };
   }
 
   function updateBeam(shot, dt) {
@@ -1521,7 +1582,7 @@
     const radius = profile.radius[Number(shot.enhanced)] + (shot.level - 1) * profile.growth;
     damageArea(shot, (enemy) => Math.abs(enemy.x - x) < radius + enemy.radius ||
       enemy.parts?.some((part) => Math.abs(part.x - x) < radius + bossTuning.prism.partRadius));
-    addEffect(shot, 'vertical', .28, { x, radius, height });
+    addEffect(shot, 'lightColumn', weaponVisuals.vertical.beam[Number(shot.enhanced)], { x, radius, height, enhanced: shot.enhanced });
     shakeWeapon(shot.spec, shot.enhanced, 'beam', Math.PI / 2);
     shot.life = 0;
   }
@@ -1603,10 +1664,9 @@
     bar.firstElementChild.style.transform = `scaleX(${hp / max})`;
     bar.setAttribute('aria-valuenow', Math.round(hp));
     bar.setAttribute('aria-valuemax', max);
-    const colors = ['#80edd3', '#99aaff', '#f7ca79'];
-    const layer = clamp(Math.ceil(charge) - 1, 0, colors.length - 1);
+    const layer = clamp(Math.ceil(charge) - 1, 0, dodgeRingColors.length - 1);
     const ring = get('dodge');
-    ring.style.background = `conic-gradient(${colors[layer]} ${(charge - layer) * 100}%, ${colors[layer - 1] ?? '#243740'} 0)`;
+    ring.style.background = `conic-gradient(${dodgeRingColors[layer]} ${(charge - layer) * 100}%, ${dodgeRingColors[layer - 1] ?? '#243740'} 0)`;
     ring.setAttribute('aria-label', charge >= 1 ? '回避可能' : '回避を充填中');
     const spBar = get('sp');
     spBar.firstElementChild.style.transform = `scaleX(${game.sp / specialTuning.maxSp})`;
@@ -2072,7 +2132,9 @@
     const buy = get('buy');
     const purchasing = !!item && ['basic', 'stock'].includes(selection.type);
     const demoWeapon = !!item && (item.type === 'weapon' || selection.type === 'ownedWeapon');
-    demo.hidden = !demoWeapon;
+    const demoUpgrade = item?.type === 'basic';
+    demo.hidden = !(demoWeapon || demoUpgrade);
+    demo.setAttribute('aria-label', demoUpgrade ? `${item.name}の強化前後のデモ` : '攻撃デモ');
     buy.hidden = !purchasing;
     for (const card of get('shop').querySelectorAll('[data-item]')) {
       card.setAttribute('aria-pressed', String(card.dataset.item === `${selection?.type}:${selection?.index}`));
@@ -2125,6 +2187,7 @@
     spendCredit(price(item));
     if (item.type === 'basic') {
       game.upgrades[item.id] += 1;
+      game.shop.demoStarted = performance.now();
     } else {
       stock[selection.index].sold = true;
       game.shop.purchased.add(item.id);
@@ -2168,106 +2231,210 @@
 
   function drawDemo(now) {
     const selection = selectedItem();
-    const loop = ((now - game.shop.demoStarted) / 1000) % 4;
-    const source = selection.id === 'deception' ? game.history[loop >= 2 ? 'enhanced' : 'normal'] ?? { spec: weapons[0], level: 1 } : null;
+    const seconds = (now - game.shop.demoStarted) / 1000;
+    if (game.shop.selection.type === 'basic') {
+      drawUpgradePreview(selection, seconds);
+      return;
+    }
+    const loop = seconds % weaponPreviewTiming.period;
+    const copied = selection.id === 'deception';
+    const source = copied ? game.history[loop >= weaponPreviewTiming.normal ? 'enhanced' : 'normal'] ?? { spec: weapons[0], level: 1 } : null;
     const buying = game.shop.selection.type === 'stock';
     const level = ownedWeapon(selection.id)?.level ?? 0;
     const previewLevel = source?.level ?? (buying && !game.shop.stock[game.shop.selection.index].sold ? level + 1 : level);
-    drawWeaponPreview(demoCtx, source?.spec ?? selection, previewLevel, loop);
+    drawWeaponPreview(demoCtx, source?.spec ?? selection, previewLevel, loop, copied);
   }
 
-  function drawWeaponPreview(demoCtx, item, previewLevel, loop) {
-    const enhanced = loop >= 2;
-    const t = loop % 2;
-    const { width: w, height: h } = demoCtx.canvas;
-    demoCtx.clearRect(0, 0, w, h);
-    demoCtx.fillStyle = '#98b0b6';
-    demoCtx.font = '11px monospace';
-    demoCtx.fillText(enhanced ? 'ENHANCED' : 'NORMAL', 10, 16);
-    demoCtx.fillStyle = item.color;
-    demoCtx.beginPath();
-    demoCtx.moveTo(56, 62);
-    demoCtx.lineTo(28, 51);
-    demoCtx.lineTo(33, 62);
-    demoCtx.lineTo(28, 73);
-    demoCtx.fill();
-    demoCtx.strokeStyle = '#ed827c';
-    const targetX = { slash: 118, blast: 95, sword: 80, chain: 132, stigma: 174, punish: 221 }[item.attack] ?? 257;
-    demoCtx.strokeRect(targetX, 49, 25, 25);
-    const { special } = item;
+  function drawUpgradePreview(item, seconds) {
+    const target = demoCtx;
+    const level = game.upgrades[item.id];
+    const capped = level >= item.max;
+    const { period, change, duration } = basicPreviewTiming;
+    const t = Math.max(0, seconds) % period;
+    const progress = capped ? 1 : 1 - (1 - clamp((t - change) / duration, 0, 1)) ** 3;
+    const after = capped || t >= change;
+    const increase = capped ? 0 : item.step;
+    const before = item.id === 'hp' ? maxHp() : item.id === 'dodge' ? dodgeCapacity() : level * item.step;
+    const shown = before + increase * progress;
+    target.clearRect(0, 0, target.canvas.width, target.canvas.height);
+    demoLabel(target, capped ? 'MAX' : after ? 'AFTER' : 'BEFORE', 10, 17, 11, after ? '#80edd3' : '#98b0b6');
+    if (item.id === 'hp') {
+      const unit = Math.min(1.65, 250 / (before + increase));
+      target.fillStyle = '#243740';
+      target.fillRect(34, 48, (before + increase) * unit, 10);
+      target.fillStyle = '#80edd3';
+      target.fillRect(34, 48, before * unit, 10);
+      target.save();
+      if (!settings.reduced) {
+        target.shadowColor = '#80edd3';
+        target.shadowBlur = 10 * progress;
+      }
+      target.fillStyle = '#b2f9cf';
+      target.fillRect(34 + before * unit, 48, increase * progress * unit, 10);
+      target.restore();
+      demoLabel(target, `${Math.round(shown)} HP`, 34, 86, 20, '#80edd3');
+    } else if (item.id === 'damage') {
+      drawPreviewShip(target, 45, 58, '#80edd3');
+      demoFrame(target, 260, 46, 23, 24, false);
+      const q = capped ? 1 : clamp((t % .7) / .42, 0, 1);
+      if (q < 1) drawWeaponRound(target, 'rapid', 62 + 200 * q, 58, 0, false);
+      else demoLabel(target, String(Math.round(weapons[0].damage * (1 + (after ? before + increase : before) / 100))), 257, 40, 16, '#f7ca79');
+      demoLabel(target, `${100 + Math.round(shown)}%`, 135, 92, 20, '#f7ca79');
+    } else if (item.id === 'dodge') {
+      const ring = (color, fraction) => {
+        target.beginPath();
+        target.arc(160, 53, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fraction);
+        target.strokeStyle = color;
+        target.lineWidth = 6;
+        target.stroke();
+      };
+      ring(dodgeRingColors[before - 1], 1);
+      if (!capped && progress) ring(dodgeRingColors[before], progress);
+      demoLabel(target, `回避容量 ${after ? before + increase : before}回分`, 107, 96, 14, '#80edd3');
+    } else if (item.id === 'sub') {
+      const slotLayout = [3, 4, 5, 0, 1, 2];
+      slotLayout.forEach((slot, index) => {
+        const x = 100 + slot % 3 * 41;
+        const y = 26 + Math.floor(slot / 3) * 30;
+        const sub = index > 0 && index <= before;
+        const gaining = !capped && index === before + 1 && progress > 0;
+        demoFrame(target, x, y, 35, 24, index === 0);
+        if (sub || gaining) {
+          target.save();
+          target.strokeStyle = '#729bd3';
+          target.lineWidth = 2;
+          if (gaining) {
+            target.globalAlpha = progress;
+            target.shadowColor = '#729bd3';
+            target.shadowBlur = settings.reduced ? 0 : 10 * (1 - progress);
+          }
+          target.strokeRect(x, y, 35, 24);
+          target.restore();
+        }
+        demoLabel(target, weaponKeys[slot], x + 13, y + 16, 11, index === 0 ? '#80edd3' : '#98b0b6');
+      });
+      demoLabel(target, `サブ枠 ${after ? before + increase : before}`, 129, 102, 13, '#729bd3');
+    }
+  }
+
+  function drawPreviewShip(target, x, y, color, facing = 1) {
+    weaponPath(target, [[x + 17 * facing, y], [x - 14 * facing, y - 10], [x - 6 * facing, y], [x - 14 * facing, y + 10]], color + '28', color);
+  }
+
+  function drawWeaponPreview(target, item, level, loop, copied = false) {
+    const enhanced = loop >= weaponPreviewTiming.normal;
+    const age = loop - (enhanced ? weaponPreviewTiming.normal : 0) - weaponPreviewTiming.leadIn;
+    const { width: w, height: h } = target.canvas;
+    const x = item.id === 'spread' && enhanced ? 149 : item.id === 'punish' ? 84 : 38;
+    const y = 63;
+    const turn = item.id === 'sword' && enhanced && age >= weaponTuning.sword.enhancedDelay - weaponTuning.sword.turnTime &&
+      age < weaponTuning.sword.enhancedDelay;
+    target.clearRect(0, 0, w, h);
+    demoLabel(target, enhanced ? 'ENHANCED' : 'NORMAL', 10, 16, 11, '#98b0b6');
+    drawPreviewShip(target, x, y, copied ? weaponVisuals.copy.edge : item.color, turn ? -1 : 1);
+    const targetX = { slash: 129, blast: 100, sword: 92, chain: 141, stigma: 189, punish: 224 }[item.attack] ?? 258;
+    target.fillStyle = '#432c38';
+    target.strokeStyle = '#ed827c';
+    target.fillRect(targetX - 11, y - 11, 22, 22);
+    target.strokeRect(targetX - 11, y - 11, 22, 22);
+    if (age < 0) return;
     if (item.attack) {
-      drawPatternPreview(demoCtx, item, previewLevel, enhanced, t);
+      drawPatternPreview(target, item, { x, y, targetX, age, level, enhanced, copied });
       return;
     }
-    const count = volleyCount(item, previewLevel, enhanced);
-    const interval = enhanced ? special.delay ?? 0 : .085;
-    const angles = volleyAngles(item, previewLevel, enhanced);
-    demoCtx.fillStyle = item.color;
+    const count = volleyCount(item, level, enhanced);
+    const interval = enhanced ? item.special.delay ?? 0 : weaponTuning.burstInterval;
     for (let i = 0; i < count; i += 1) {
-      const age = t - .16 - i * interval;
-      if (age < 0 || age > 1.1) continue;
-      angles.forEach((angle, index) => {
-        const x = 56 + age * 260 * Math.cos(angle);
-        const y = 62 + age * 260 * Math.sin(angle) * (item.homing ? Math.max(0, 1 - age) : 1) + (enhanced ? (special.lines?.[index] ?? 0) * .55 : 0);
-        if (x < 257 || y < 49 || y > 74) demoCtx.fillRect(x, y, enhanced ? 9 : 5, enhanced ? 3 : 2);
+      const t = age - i * interval;
+      if (t < 0 || t > 1.1) continue;
+      volleyAngles(item, level, enhanced, i).forEach((a, j) => {
+        const distance = 18 + t * 370;
+        if (item.homing) {
+          const q = t / .64;
+          if (q > 1) return;
+          const offset = Math.sin(Math.PI * q) * Math.sin(a) * 130;
+          const dx = (targetX - x - 22) / .64;
+          const dy = Math.PI / .64 * Math.cos(Math.PI * q) * Math.sin(a) * 130;
+          drawWeaponRound(target, item.id, x + 17 + (targetX - x - 27) * q, y + offset, Math.atan2(dy, dx), copied, .78);
+        } else {
+          const px = x + distance * Math.cos(a);
+          const py = y + distance * Math.sin(a) + (enhanced ? (item.special.lines?.[j] ?? 0) * .64 : 0);
+          drawWeaponRound(target, item.id, px, py, a, copied, .78);
+        }
       });
     }
   }
 
-  function drawPatternPreview(demoCtx, item, level, enhanced, t) {
-    const color = item.color;
-    if (item.attack === 'slash') {
-      const count = enhanced ? 4 : 1;
+  function previewEffect(target, kind, age, duration, data) {
+    if (age >= 0 && age < duration) drawEffect(target, { ...data, kind, life: duration - age, duration });
+  }
+
+  function drawPatternPreview(target, item, view) {
+    const { x, y, targetX, age, level, enhanced, copied } = view;
+    const { attack } = item;
+    const mode = Number(enhanced);
+    const fx = weaponVisuals[attack];
+    const profile = weaponTuning[attack];
+    const geometry = { x, y, copied, enhanced, color: item.color };
+    if (attack === 'slash') {
+      const count = enhanced ? item.special.volleys : 1;
       for (let i = 0; i < count; i += 1) {
-        const age = t - .25 - i * .12;
-        if (age >= 0 && age < .28) drawEffect(demoCtx, { kind: 'arc', x: 96 + i * 39, y: 62, color, radius: (enhanced ? 34 : 25) + level * 2,
-          from: -1.25, to: 1.25, thickness: 9, life: .28 - age, duration: .28 });
+        previewEffect(target, 'rainCut', age - i * item.special.delay, fx.drawTime + fx.fade,
+          { ...geometry, x: 89 + i * 37, radius: (profile.radius[mode] + (level - 1) * profile.growth) * fx.scale[mode] * .47,
+            drawTime: fx.drawTime, fade: fx.fade });
       }
-    } else if (item.attack === 'blast') {
-      const age = t - .3;
-      if (age >= 0 && age < .32) drawEffect(demoCtx, { kind: 'blast', x: 94, y: 62, color, radius: (enhanced ? 51 : 28) + level * 3, life: .32 - age, duration: .32 });
-    } else if (item.attack === 'vertical') {
-      const age = t - .15;
-      if (age >= 0 && age < .55) {
-        demoCtx.fillStyle = color;
-        demoCtx.fillRect(56 + age * 365, 59, 9, 5);
-      } else if (age >= .55 && age < .87) {
-        drawEffect(demoCtx, { kind: 'vertical', x: 257, color, height: demoCtx.canvas.height, radius: (enhanced ? 19 : 9) + level * 2, life: .87 - age, duration: .32 });
-      }
-    } else if (item.attack === 'laser' && t > .18) {
-      const front = 56 + (t - .18) * 530;
-      drawLaser(demoCtx, Math.max(56, front - (enhanced ? 82 : 45) - level * 11), front, 62, enhanced ? 9 : 4, color);
-    } else if (item.attack === 'chain') {
-      const waypoints = [[56, 62], [145, 62], [209, 32], [267, 83]];
-      demoCtx.strokeStyle = '#ed827c';
-      for (const [x, y] of waypoints.slice(2)) demoCtx.strokeRect(x - 8, y - 8, 16, 16);
-      const path = (t - .18) * 4;
-      const from = Math.floor(path);
-      if (from < 0 || from >= waypoints.length - 1) return;
-      const [x, y] = waypoints[from];
-      const [tx, ty] = waypoints[from + 1];
-      drawPiercingRound(demoCtx, x + (tx - x) * (path % 1), y + (ty - y) * (path % 1), Math.atan2(ty - y, tx - x), enhanced, .6);
-    } else if (item.attack === 'stigma' && t >= .2) {
-      drawEffect(demoCtx, { kind: 'stigma', x: 183, y: 62, color, radius: (enhanced ? 43 : 27) + level * 2, life: 1.8 - t, duration: 1.5 });
-    } else if (item.attack === 'punish') {
-      const age = t - .28;
-      if (age < 0 || age > .4) return;
-      const count = enhanced ? 7 + (level - 1) * 2 : level;
-      demoCtx.fillStyle = color;
-      for (let i = 0; i < count; i += 1) {
-        const from = (i - (count - 1) / 2) * 7;
-        const x = 298 - age * 160;
-        const y = 62 + from * (1 - age / .4);
-        demoCtx.fillRect(x, y, 8, 3);
-      }
-    } else if (item.attack === 'sword') {
-      const age = t - .24;
-      if (age < 0 || age >= .53) return;
-      const second = age >= .25;
+    } else if (attack === 'sword') {
       const angle = Math.PI / 6;
-      const [from, to] = second ? (enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle]) : [4 * angle, -angle];
-      drawEffect(demoCtx, { kind: 'arc', sword: true, x: 52, y: 62, from, to, reversed: from > to, radius: enhanced && second ? 49 : 35,
-        thickness: 11, color, life: .28 - (second ? age - .25 : age), duration: .28 });
+      const end = enhanced ? [2 * angle, -2 * angle] : [-4 * angle, angle];
+      for (const [i, [from, to]] of [[4 * angle, -angle], end].entries()) {
+        const backStrike = i === 1 && enhanced;
+        const drawTime = backStrike ? fx.backDrawTime : fx.drawTime;
+        previewEffect(target, 'swordCut', age - (i ? (enhanced ? profile.enhancedDelay : profile.secondDelay) : 0), drawTime + fx.fade,
+          { ...geometry, radius: ((backStrike ? profile.enhancedSecondRadius : profile.radius) + (level - 1) * profile.growth) * .49,
+            from, to, drawTime, fade: fx.fade, backStrike });
+      }
+    } else if (attack === 'blast') {
+      previewEffect(target, 'weaponBlast', age, fx.wave[mode],
+        { ...geometry, x: targetX, radius: (profile.radius[mode] + (level - 1) * profile.growth) * .48 });
+    } else if (attack === 'vertical') {
+      if (age < fx.aim) drawVerticalReticle(target, targetX, y, 20, target.canvas.height, enhanced, copied);
+      else previewEffect(target, 'lightColumn', age - fx.aim, fx.beam[mode],
+        { ...geometry, x: targetX, radius: (profile.radius[mode] + (level - 1) * profile.growth) * .55, height: target.canvas.height });
+    } else if (attack === 'laser') {
+      const edge = target.canvas.width;
+      previewEffect(target, 'laserLight', age, enhanced ? fx.extension + fx.hold : 1.38,
+        { ...geometry, x: x + 18, edge, length: edge * fx.lengthFraction, radius: (profile.radius[mode] + level - 1) * .45, speed: 385 });
+    } else if (attack === 'stigma') {
+      previewEffect(target, 'stigma', age, profile.life[mode],
+        { ...geometry, x: targetX, radius: (profile.radius[mode] + (level - 1) * profile.growth) * .43 });
+    } else if (attack === 'chain') {
+      const waypoints = [[x + 15, y], [targetX, y], [211, 39], [268, 85]];
+      target.fillStyle = '#432c38';
+      for (const [tx, ty] of waypoints.slice(2)) target.fillRect(tx - 7, ty - 7, 14, 14);
+      const segment = age * 4;
+      const index = Math.floor(segment);
+      if (index >= waypoints.length - 1) return;
+      const [a, b] = [waypoints[index], waypoints[index + 1]];
+      const mix = segment % 1;
+      drawPiercingRound(target, a[0] + (b[0] - a[0]) * mix, a[1] + (b[1] - a[1]) * mix,
+        Math.atan2(b[1] - a[1], b[0] - a[0]), enhanced, .55, copied);
+    } else if (attack === 'punish') {
+      const count = profile.count[mode] + (level - 1) * profile.growth[mode];
+      const launch = fx.opening + fx.dissolve + fx.reform - fx.overlap;
+      const back = 298;
+      for (let i = 0; i < count; i += 1) {
+        const offset = i - (count - 1) / 2;
+        const sy = y + offset * 9;
+        const angle = Math.atan2(y - sy, targetX - back);
+        if (age < launch) {
+          const spread = count > 1 ? offset * 1.3 / (count - 1) : -.25;
+          drawWarp(target, { x: back, y: sy, angle, copied, warp: { x, y, age, spread } }, .7);
+        } else {
+          const distance = (age - launch) * 295;
+          if (distance < Math.hypot(targetX - back, y - sy)) drawWeaponRound(target, 'punish',
+            back + Math.cos(angle) * distance, sy + Math.sin(angle) * distance, angle, copied, .58);
+        }
+      }
     }
   }
 
@@ -2276,7 +2443,7 @@
     enhanced: { length: 48, width: 18, trail: 70, trailWidth: 8 },
   };
 
-  function drawPiercingRound(target, x, y, angle, enhanced, scale = 1) {
+  function drawPiercingRound(target, x, y, angle, enhanced, scale = 1, copied = false) {
     const { length, width, trail, trailWidth } = piercingRound[enhanced ? 'enhanced' : 'normal'];
     const half = length / 2;
     const radius = width / 2;
@@ -2285,15 +2452,15 @@
     target.rotate(angle);
     target.scale(scale, scale);
     const wake = target.createLinearGradient(-half - trail, 0, -half, 0);
-    wake.addColorStop(0, '#8bd3ff00');
-    wake.addColorStop(1, '#bcf1ffdc');
+    wake.addColorStop(0, copied ? '#a579e800' : '#8bd3ff00');
+    wake.addColorStop(1, copied ? '#a579e8dc' : '#bcf1ffdc');
     target.fillStyle = wake;
     target.fillRect(-half - trail, -trailWidth / 2, trail + 1, trailWidth);
     const metal = target.createLinearGradient(0, -radius, 0, radius);
     metal.addColorStop(0, '#f1f7fc');
     metal.addColorStop(.5, '#b6c6d2');
     metal.addColorStop(1, '#617d94');
-    target.fillStyle = metal;
+    target.fillStyle = copied ? weaponVisuals.copy.core : metal;
     target.beginPath();
     target.moveTo(-half, -radius);
     target.lineTo(half * .3, -radius);
@@ -2302,75 +2469,335 @@
     target.lineTo(-half, radius);
     target.closePath();
     target.fill();
+    if (copied) {
+      target.strokeStyle = weaponVisuals.copy.edge;
+      target.lineWidth = 1.2;
+      target.stroke();
+    }
     target.restore();
   }
 
-  function drawLaser(target, from, to, y, thickness, color) {
-    target.fillStyle = color;
-    target.fillRect(from, y - thickness / 2, to - from, thickness);
-    target.fillStyle = '#fffbd9';
-    target.fillRect(from, y - 1, to - from, 2);
+  function weaponPath(target, points, fill, stroke) {
+    target.beginPath();
+    points.forEach(([x, y], i) => i ? target.lineTo(x, y) : target.moveTo(x, y));
+    target.closePath();
+    target.fillStyle = fill;
+    target.fill();
+    if (stroke) {
+      target.strokeStyle = stroke;
+      target.lineWidth = 1;
+      target.stroke();
+    }
+  }
+
+  function disc(target, x, y, radius, fill) {
+    target.beginPath();
+    target.arc(x, y, radius, 0, Math.PI * 2);
+    target.fillStyle = fill;
+    target.fill();
+  }
+
+  function drawWeaponRound(target, id, x, y, angle, copied, scale = 1) {
+    const copy = weaponVisuals.copy;
+    const outline = copied ? copy.edge : null;
+    target.save();
+    target.translate(x, y);
+    target.rotate(angle);
+    target.scale(scale, scale);
+    target.shadowColor = copied ? copy.glow : id === 'rapid' ? '#ffad46' : id === 'spread' ? '#e9df42' : id === 'homing' ? '#55e9ad' : '#b6d4ff';
+    target.shadowBlur = settings.reduced ? 0 : 6;
+    if (id === 'rapid') {
+      disc(target, 0, 0, weaponVisuals.rapid.outerRadius, copied ? copy.core : '#ffb74f');
+      if (copied) {
+        target.strokeStyle = copy.edge;
+        target.lineWidth = 1;
+        target.stroke();
+      } else {
+        target.shadowBlur = 0;
+        disc(target, 0, 0, weaponVisuals.rapid.coreRadius, '#fff5d7');
+      }
+    } else if (id === 'spread') {
+      const { length, width } = weaponVisuals.spread;
+      const gradient = target.createLinearGradient(-length / 2, 0, length / 2, 0);
+      gradient.addColorStop(0, '#d4c63c');
+      gradient.addColorStop(1, '#ffffdf');
+      weaponPath(target, [[length / 2, 0], [-length / 2, -width / 2], [-1, 0], [-length / 2, width / 2]], copied ? copy.core : gradient, outline);
+    } else if (id === 'homing') {
+      const { length, width } = weaponVisuals.homing;
+      const n = length / 2;
+      weaponPath(target, [[n, 0], [-n, -width / 2], [1, 0]], copied ? copy.core : '#d9fff0', outline);
+      weaponPath(target, [[n, 0], [1, 0], [-n, width / 2]], copied ? copy.core : '#58dca8', outline);
+    } else if (id === 'punish') {
+      weaponPath(target, [[23, 0], [2, -2], [0, -6], [-2, -2], [-16, 0], [-2, 2], [0, 6], [2, 2]],
+        copied ? copy.core : '#9baec6', outline);
+      if (!copied) weaponPath(target, [[19, 0], [1, -1], [0, -4], [-1, -1], [-12, 0], [-1, 1], [0, 4], [1, 1]], '#f7fbff');
+    }
+    target.restore();
+  }
+
+  function drawWarp(target, shot, scale = 1) {
+    const { x, y, spread, age } = shot.warp;
+    const { opening, dissolve, reform, overlap } = weaponVisuals.punish;
+    const transfer = opening + dissolve - overlap;
+    const launch = transfer + reform;
+    const p = clamp(age / opening, 0, 1);
+    const direction = Math.PI + spread * (.55 + .65 * p);
+    const radius = (13 + 73 * p) * scale;
+    const ax = x + Math.cos(direction) * radius;
+    const ay = y + Math.sin(direction) * radius;
+    const material = shot.copied ? weaponVisuals.copy.edge : '#e5efff';
+    const alpha = target.globalAlpha;
+    const breaking = clamp((age - opening) / dissolve, 0, 1);
+    const joining = clamp((age - transfer) / reform, 0, 1);
+    if (breaking < 1) {
+      target.globalAlpha = alpha * (1 - breaking);
+      drawWeaponRound(target, 'punish', ax, ay, direction, shot.copied, .65 * scale * (1 - breaking));
+    }
+    for (const [cx, cy, mix, expanding] of [[ax, ay, breaking, true], [shot.x, shot.y, joining, false]]) {
+      if (mix <= 0 || mix >= 1) continue;
+      target.globalAlpha = alpha * (expanding ? 1 - mix : mix);
+      const ring = (expanding ? 4 + 18 * mix : 20 * (1 - mix)) * scale;
+      target.fillStyle = material;
+      for (let i = 0; i < 12; i += 1) target.fillRect(cx + Math.cos(i * 2.399) * ring, cy + Math.sin(i * 2.399) * ring, 1.5 * scale, 1.5 * scale);
+    }
+    if (age > launch - reform * .6) {
+      target.globalAlpha = alpha * joining;
+      drawWeaponRound(target, 'punish', shot.x, shot.y, shot.angle, shot.copied, .65 * scale * joining);
+    }
+    target.globalAlpha = alpha;
+  }
+
+  function drawLaserLight(target, effect, age) {
+    const { x, y, edge, length, radius, enhanced, copied } = effect;
+    const fx = weaponVisuals.laser;
+    const front = enhanced ? x + (edge - x) * clamp(age / fx.extension, 0, 1) :
+      x + age * (effect.speed ?? weaponTuning.laser.speed);
+    const from = enhanced ? x : Math.max(x, front - length);
+    const to = Math.min(edge, front);
+    if (to <= from) return;
+    const edgeColor = copied ? weaponVisuals.copy.edge : '#d51e45';
+    const inner = copied ? weaponVisuals.copy.core : '#ffe5e9';
+    const gradient = target.createLinearGradient(0, y - radius * 2.8, 0, y + radius * 2.8);
+    gradient.addColorStop(0, '#00000000');
+    gradient.addColorStop(.34, edgeColor + '66');
+    gradient.addColorStop(.5, inner);
+    gradient.addColorStop(.66, edgeColor + '66');
+    gradient.addColorStop(1, '#00000000');
+    target.fillStyle = gradient;
+    target.fillRect(from, y - radius * 2.8, to - from, radius * 5.6);
+    target.fillStyle = edgeColor;
+    target.fillRect(from, y - radius * .32, to - from, radius * .64);
+    target.fillStyle = inner;
+    target.fillRect(from, y - radius * .14, to - from, radius * .28);
+  }
+
+  function drawVerticalReticle(target, x, y, top, bottom, enhanced, copied) {
+    const r = enhanced ? 21 : 14;
+    target.beginPath();
+    target.moveTo(x, top);
+    target.lineTo(x, y - r);
+    target.moveTo(x, y + r);
+    target.lineTo(x, bottom);
+    if (enhanced) {
+      target.moveTo(x, y - r);
+      target.lineTo(x + r, y);
+      target.lineTo(x, y + r);
+      target.lineTo(x - r, y);
+      target.closePath();
+    } else {
+      for (const offset of [-r, r]) {
+        target.moveTo(x + offset, y - 6);
+        target.lineTo(x + offset, y + 6);
+      }
+    }
+    target.strokeStyle = copied ? weaponVisuals.copy.edge : '#9ce6ff';
+    target.lineWidth = 1;
+    target.stroke();
+  }
+
+  function drawLightColumn(target, effect, age) {
+    const { x, height, radius, duration, enhanced, copied } = effect;
+    const remaining = 1 - age / duration;
+    const w = radius * Math.min(1, age / .025) * Math.sqrt(Math.max(0, remaining));
+    if (w <= 0) return;
+    const tint = copied ? weaponVisuals.copy.edge : '#48baff';
+    const inner = copied ? weaponVisuals.copy.core : '#eaffff';
+    const gradient = target.createLinearGradient(x - w, 0, x + w, 0);
+    for (const [position, color] of [[0, '#00000000'], [.16, tint], [.28, tint + '66'], [.43, inner], [.57, inner], [.72, tint + '66'], [.84, tint], [1, '#00000000']]) {
+      gradient.addColorStop(position, color);
+    }
+    target.globalAlpha *= remaining ** .75;
+    target.fillStyle = gradient;
+    target.fillRect(x - w, 0, w * 2, height);
+    if (enhanced) {
+      target.fillStyle = copied ? inner : '#ffffff';
+      target.fillRect(x - w * .13, 0, w * .26, height);
+    }
+  }
+
+  function drawRainCut(target, effect, age) {
+    const { x, y, radius, drawTime, fade, copied } = effect;
+    const end = clamp(age / drawTime, 0, 1);
+    const alpha = 1 - clamp((age - drawTime) / fade, 0, 1);
+    const points = [];
+    for (let i = 0; i <= 30; i += 1) {
+      const u = (i / 30) * end;
+      const v = 1 - u;
+      points.push([x + radius * (-.47 * v ** 3 + 6.18 * v * v * u + 7.4 * v * u * u - 1.13 * u ** 3),
+        y + radius * (-1 * v ** 3 - 1.6 * v * v * u + 4 * v * u * u + 1.04 * u ** 3)]);
+    }
+    target.globalAlpha *= alpha;
+    target.lineCap = 'round';
+    for (const [color, width] of [[copied ? '#8459c9' : '#3469ff', .26],
+      [copied ? weaponVisuals.copy.edge : '#43d9ff', .16], [copied ? weaponVisuals.copy.core : '#e1ffff', .065]]) {
+      target.beginPath();
+      points.forEach(([px, py], i) => i ? target.lineTo(px, py) : target.moveTo(px, py));
+      target.lineWidth = radius * width;
+      target.strokeStyle = color;
+      target.stroke();
+    }
+  }
+
+  function drawSwordCut(target, effect, age) {
+    const { x, y, radius, from, to, drawTime, fade, backStrike, copied } = effect;
+    const end = from + (to - from) * clamp(age / drawTime, 0, 1);
+    const alpha = target.globalAlpha;
+    target.translate(x, y);
+    target.globalAlpha *= 1 - clamp((age - drawTime) / fade, 0, 1);
+    const outer = [];
+    const inner = [];
+    for (let i = 0; i <= 30; i += 1) {
+      const t = i / 30;
+      const angle = from + (end - from) * t;
+      const r = radius * (1 - (backStrike ? .37 : .22) * Math.sin(Math.PI * t) ** .8);
+      outer.push([Math.cos(angle) * radius, Math.sin(angle) * radius]);
+      inner.unshift([Math.cos(angle) * r, Math.sin(angle) * r]);
+    }
+    const tint = copied ? weaponVisuals.copy.edge : '#a6f3df';
+    const gradient = target.createRadialGradient(0, 0, radius * .45, 0, 0, radius);
+    gradient.addColorStop(0, copied ? weaponVisuals.copy.core : '#57a9c000');
+    gradient.addColorStop(.85, copied ? weaponVisuals.copy.core : tint + '77');
+    gradient.addColorStop(1, backStrike && !copied ? '#e4ffff' : tint);
+    if (!settings.reduced) {
+      target.shadowColor = tint;
+      target.shadowBlur = backStrike ? 15 : 5;
+    }
+    weaponPath(target, [...outer, ...inner], gradient);
+    if (backStrike && age < drawTime) {
+      const r = radius * .52;
+      const fx = Math.cos(end) * radius * .82;
+      const fy = Math.sin(end) * radius * .82;
+      const flash = target.createRadialGradient(fx, fy, 0, fx, fy, r);
+      flash.addColorStop(0, copied ? tint : '#ffffff');
+      flash.addColorStop(1, '#00000000');
+      target.globalAlpha = alpha * (1 - age / drawTime) * (settings.reduced ? .3 : .74);
+      disc(target, fx, fy, r, flash);
+    }
+    if (age < drawTime) {
+      target.rotate(end);
+      target.globalAlpha = alpha;
+      weaponPath(target, [[10,-4], [radius-9,-4], [radius+4,0], [radius-9,4], [10,4]],
+        copied ? weaponVisuals.copy.core : '#e7fcff', copied ? tint : null);
+    }
+  }
+
+  function drawWeaponBlast(target, effect, age) {
+    const { x, y, radius, enhanced, copied } = effect;
+    const fx = weaponVisuals.blast;
+    const mode = Number(enhanced);
+    const tint = copied ? weaponVisuals.copy.edge : '#ffcf86';
+    const alpha = target.globalAlpha;
+    target.translate(x, y);
+    const intensity = Math.max(0, 1 - age / fx.flash[mode]);
+    const glow = target.createRadialGradient(0, 0, 0, 0, 0, radius * .78);
+    glow.addColorStop(0, copied ? weaponVisuals.copy.core : '#fff8e7');
+    glow.addColorStop(.48, tint);
+    glow.addColorStop(1, '#00000000');
+    target.globalAlpha = alpha * intensity;
+    disc(target, 0, 0, radius * .78, glow);
+    if (enhanced && age < fx.core) {
+      const q = age / fx.core;
+      target.globalAlpha = alpha * (1 - q);
+      disc(target, 0, 0, radius * (.14 + .41 * (1 - Math.exp(-15 * q)) * (1 - q * .4)), copied ? weaponVisuals.copy.core : '#fff2cf');
+    }
+    const waves = enhanced ? [[0, fx.wave[mode], 7], [fx.secondDelay, fx.secondWave, 3]] : [[0, fx.wave[mode], 4]];
+    for (const [delay, duration, width] of waves) {
+      const q = (age - delay) / duration;
+      if (q < 0 || q >= 1) continue;
+      target.globalAlpha = alpha * (1 - q) ** 1.3;
+      target.lineWidth = width * (1 - q) + .6;
+      target.strokeStyle = tint;
+      target.beginPath();
+      target.arc(0, 0, radius * (.1 + .9 * (1 - (1 - q) ** 4)), 0, Math.PI * 2);
+      target.stroke();
+    }
+  }
+
+  function drawStigma(target, effect, age, fade) {
+    const { x, y, radius, attack, copied } = effect;
+    const enhanced = effect.enhanced ?? attack?.enhanced;
+    const rim = copied ? '#a579e8' : enhanced ? '#d594b3' : '#ad7894';
+    const halo = target.createRadialGradient(x, y, radius * .92, x, y, radius + 12);
+    halo.addColorStop(0, '#00000000');
+    halo.addColorStop(.4, rim + (enhanced ? '55' : '30'));
+    halo.addColorStop(1, '#00000000');
+    target.globalAlpha *= Math.min(1, fade * 5);
+    disc(target, x, y, radius + 12, halo);
+    const gradient = target.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, '#000000');
+    gradient.addColorStop(.69, '#000000');
+    gradient.addColorStop(.9, copied ? '#452a64' : enhanced ? '#91405f' : '#4a2339');
+    gradient.addColorStop(1, '#050206');
+    disc(target, x, y, radius, gradient);
+    if (enhanced && !settings.reduced) {
+      target.clip();
+      const alpha = target.globalAlpha;
+      for (let i = 0; i < 7; i += 1) {
+        const a = i * 2.399 + age * .35;
+        const r = radius * (.85 + .035 * Math.sin(age * 4 + i));
+        const px = x + Math.cos(a) * r;
+        const py = y + Math.sin(a) * r;
+        const spot = target.createRadialGradient(px, py, 0, px, py, radius * .19);
+        spot.addColorStop(0, rim);
+        spot.addColorStop(1, '#00000000');
+        target.globalAlpha = alpha * (.1 + .1 * Math.sin(age * 3 + i));
+        disc(target, px, py, radius * .19, spot);
+      }
+      target.globalAlpha = alpha;
+    }
+    target.beginPath();
+    target.arc(x, y, radius, 0, Math.PI * 2);
+    target.strokeStyle = rim + '77';
+    target.lineWidth = 1;
+    target.stroke();
   }
 
   function drawEffect(target, effect) {
     const { kind, x, y, radius, color, life, duration } = effect;
     const fade = clamp(life / duration, 0, 1);
-    const opacity = effect.opacity ?? 1;
+    const age = duration - life;
     target.save();
-    if (kind === 'arc') {
+    target.globalAlpha = effect.opacity ?? 1;
+    if (kind === 'rainCut') drawRainCut(target, effect, age);
+    else if (kind === 'swordCut') drawSwordCut(target, effect, age);
+    else if (kind === 'weaponBlast') drawWeaponBlast(target, effect, age);
+    else if (kind === 'laserLight') drawLaserLight(target, effect, age);
+    else if (kind === 'lightColumn') drawLightColumn(target, effect, age);
+    else if (kind === 'stigma') drawStigma(target, effect, age, fade);
+    else if (kind === 'blast' || kind === 'portal') {
       target.beginPath();
-      target.arc(x, y, radius, effect.from, effect.to, effect.reversed === true);
-      target.strokeStyle = color;
-      target.lineWidth = effect.thickness * (.5 + fade * .5);
-      target.globalAlpha = fade * opacity;
-      target.stroke();
-      if (effect.sword) {
-        const angle = effect.from + (effect.to - effect.from) * (1 - fade);
-        target.translate(x, y);
-        target.rotate(angle);
-        target.globalAlpha = opacity;
-        target.fillStyle = '#e7fff5';
-        target.beginPath();
-        target.moveTo(11, -3);
-        target.lineTo(radius - 12, -6);
-        target.lineTo(radius + 5, 0);
-        target.lineTo(radius - 12, 6);
-        target.lineTo(11, 3);
-        target.closePath();
+      const size = kind === 'blast' ? 1 - fade * .55 : 1.25 - fade * .45;
+      target.arc(x, y, radius * size, 0, Math.PI * 2);
+      target.lineWidth = kind === 'blast' ? 4 : 2;
+      target.strokeStyle = effect.copied ? weaponVisuals.copy.edge : color;
+      target.globalAlpha *= fade;
+      if (kind === 'blast') {
+        const alpha = target.globalAlpha;
+        target.fillStyle = color;
+        target.globalAlpha *= .35;
         target.fill();
+        target.globalAlpha = alpha;
       }
-    } else if (kind === 'blast') {
-      target.beginPath();
-      target.arc(x, y, radius * (1 - fade * .55), 0, Math.PI * 2);
-      target.fillStyle = target.strokeStyle = color;
-      target.lineWidth = 4;
-      target.globalAlpha = fade * .35 * opacity;
-      target.fill();
-      target.globalAlpha = fade * opacity;
-      target.stroke();
-    } else if (kind === 'vertical') {
-      target.globalAlpha = fade * .55 * opacity;
-      target.fillStyle = color;
-      target.fillRect(x - radius * fade, 0, radius * fade * 2, effect.height);
-      target.globalAlpha = fade * opacity;
-      target.fillStyle = '#e1efff';
-      target.fillRect(x - 2, 0, 4, effect.height);
-    } else if (kind === 'stigma') {
-      target.beginPath();
-      target.arc(x, y, radius, 0, Math.PI * 2);
-      target.globalAlpha = Math.min(1, fade * 5) * opacity;
-      const glow = target.createRadialGradient(x, y, radius * .42, x, y, radius);
-      glow.addColorStop(0, '#050609');
-      glow.addColorStop(.88, '#201518');
-      glow.addColorStop(1, color);
-      target.fillStyle = glow;
-      target.fill();
-    } else if (kind === 'portal') {
-      target.beginPath();
-      target.arc(x, y, radius * (1.25 - fade * .45), 0, Math.PI * 2);
-      target.lineWidth = 2;
-      target.globalAlpha = fade * opacity;
-      target.strokeStyle = color;
       target.stroke();
     }
     target.restore();
@@ -2561,20 +2988,20 @@
     for (const effect of game.effects) drawEffect(ctx, effect);
     for (const shot of game.shots) {
       ctx.globalAlpha = shot.opacity ?? 1;
-      if (shot.kind === 'laser') {
-        drawLaser(ctx, Math.max(shot.origin, shot.x - shot.length), shot.x, shot.y, shot.radius * 2, shot.spec.color);
-        continue;
-      }
+      if (shot.kind === 'laser') continue;
       if (shot.kind === 'chain') {
-        drawPiercingRound(ctx, shot.x, shot.y, shot.angle, shot.enhanced);
+        drawPiercingRound(ctx, shot.x, shot.y, shot.angle, shot.enhanced, 1, shot.copied);
         continue;
       }
-      ctx.lineWidth = shot.enhanced ? 4 : 3;
-      ctx.strokeStyle = (shot.spec ?? shot.weapon.spec).color;
-      ctx.beginPath();
-      ctx.moveTo(shot.x - 13 * Math.cos(shot.angle), shot.y - 13 * Math.sin(shot.angle));
-      ctx.lineTo(shot.x, shot.y);
-      ctx.stroke();
+      if (shot.kind === 'vertical') {
+        const aim = verticalAim(shot);
+        ctx.globalAlpha *= aim.seconds > weaponVisuals.vertical.aim ? .28 : .9;
+        drawVerticalReticle(ctx, aim.x, shot.y, 0, height, shot.enhanced, shot.copied);
+        continue;
+      }
+      const spec = shot.spec ?? shot.weapon.spec;
+      if (shot.warp) drawWarp(ctx, shot);
+      else drawWeaponRound(ctx, spec.id, shot.x, shot.y, shot.angle, shot.copied);
     }
     ctx.globalAlpha = 1;
     for (const hazard of game.hazards) {
@@ -2971,7 +3398,7 @@
       if (!document.hidden) game.playTime += elapsed;
       if (!demo.hidden) drawDemo(now);
     } else if (screen === 'select') {
-      const loop = ((now - starterPreviewStart) / 1000) % 4;
+      const loop = ((now - starterPreviewStart) / 1000) % weaponPreviewTiming.period;
       for (const { weapon, context } of starterChoices) drawWeaponPreview(context, weapon, 1, loop);
     } else if (screen === 'briefing' && guidePage >= 5) {
       drawGuideDemo((now - guideDemoStart) / 1000);

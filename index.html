@@ -167,6 +167,26 @@
   .select-head .credits { margin: 0; }
   .guide-cover { display: grid; place-items: center; aspect-ratio: 16 / 9; }
   .guide-cover canvas { width: min(52%, 220px); touch-action: manipulation; }
+  main:has(> #play:not([hidden]) > #play-layout.debug-layout) { width: min(100%, 1260px); }
+  #play-layout.debug-layout {
+    --debug-height: min(560px, calc(100dvh - 116px));
+    height: var(--debug-height); grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  }
+  #play-layout.debug-layout #field { height: auto; width: min(100%, calc(var(--debug-height) * 16 / 9)); justify-self: center; }
+  .debug-layout #play-aside { min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; padding: 8px; }
+  #debug-panel { min-height: 0; overflow: auto; padding: 4px; }
+  #debug-panel fieldset { min-width: 0; border: 1px solid var(--line); margin: 6px 0; padding: 6px; }
+  #debug-panel legend { color: var(--mint); font: 12px ui-monospace, monospace; }
+  #debug-panel label, .debug-row, .debug-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-block: 3px; }
+  #debug-panel select, #debug-panel input { min-width: 0; max-width: 100%; font: inherit; }
+  #debug-panel select { background: #182631; color: var(--ink); }
+  #debug-panel input[type="number"] { width: 6ch; }
+  .debug-row > :first-child { min-width: 2ch; color: var(--muted); }
+  .debug-row select:first-of-type { flex: 1; }
+  .debug-actions button, #debug-panel button { padding: 4px 7px; font-size: 12px; }
+  #debug-clock { font: 12px/1.4 ui-monospace, monospace; color: var(--ink); }
+  #debug-stop { z-index: 5; padding: 6px; }
+  #debug-stop > div { display: grid; gap: 8px; text-align: center; }
   #guide-demo { background: #0b131c; }
   #play[data-lesson="5"] #dodge { position: relative; outline: 2px solid var(--mint); outline-offset: 4px; }
   #play[data-lesson="5"] #dodge::before { content: ''; position: absolute; inset: 50% auto auto calc(100% + 5px); width: 18px; height: 1px; background: var(--mint); }
@@ -384,6 +404,15 @@
   :root[data-display="mobile"] .guide-layout #guide-weapon-controls { top: min(10px, var(--guide-height) * .08); }
   :root[data-display="mobile"] .guide-layout #guide-weapon-controls .slot { height: min(38px, var(--guide-height) * .3); }
   :root[data-display="mobile"] .guide-layout #guide-weapon-controls #weapon-hud > :is(.label, #weapon-name) { display: none; }
+  :root[data-display="mobile"] #play-layout.debug-layout { --debug-height: max(70px, calc(var(--phone-height) - 54px)); }
+  :root[data-display="mobile"] .debug-room > .top { min-height: 0; height: 50px; padding: 3px 5px; gap: 5px; }
+  :root[data-display="mobile"] .debug-room :is(.health, .special-hud) .bar { width: clamp(30px, 10vw, 75px); }
+  :root[data-display="mobile"] .debug-room .skill-icon { width: 30px; height: 30px; }
+  :root[data-display="mobile"] .debug-layout #play-aside { padding: 3px; }
+  :root[data-display="mobile"] .debug-layout #weapon-hud .slot { height: min(32px, calc(var(--debug-height) * .2)); }
+  :root[data-display="mobile"] .debug-layout #weapon-hud > :is(.label, #weapon-name) { display: none; }
+  :root[data-display="mobile"] .debug-layout #weapon-hud #touch-dodge { width: 100%; aspect-ratio: auto; height: 28px; }
+  :root[data-display="mobile"] .debug-layout .touch-stick { width: min(96px, var(--debug-height) * .65); height: min(96px, var(--debug-height) * .65); }
   :root[data-display="mobile"] #play:has(> .guide-layout) .top { grid-template-rows: 14px 22px; padding: 3px 0; }
   :root[data-display="mobile"] #play:has(> .guide-layout) .play-vitals { grid-area: 1 / 1 / 3 / 2; }
   :root[data-display="mobile"] #play:has(> .guide-layout) #mode { grid-area: 1 / 2; }
@@ -410,7 +439,7 @@
         <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span><span id="ring-callout" hidden>回避ゲージ</span></div>
         <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><span id="sp-value" aria-hidden="true">0</span><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
       </div>
-      <div id="play-tools"><button id="guide-exit" type="button" hidden>RETURN TO PAUSE</button><button id="pause" type="button" hidden>PAUSE</button></div>
+      <div id="play-tools"><button id="guide-exit" type="button" hidden>RETURN TO PAUSE</button><button id="debug-exit" type="button" hidden>BACK TO GUIDE</button><button id="pause" type="button" hidden>PAUSE</button></div>
     </header>
     <div class="layout" id="play-layout">
       <div class="field">
@@ -426,6 +455,7 @@
         <div id="touch-zone" aria-hidden="true" hidden><div class="touch-stick"><i></i></div></div>
         <button id="touch-dodge" type="button" hidden>回避</button>
         <div class="sheet" id="guide-resume-sheet" hidden><button id="guide-resume" type="button" class="primary">CONTINUE</button></div>
+        <div class="sheet" id="debug-stop" hidden><div><p id="debug-stop-reason"></p><button id="debug-resume" type="button" class="primary">CONTINUE</button></div></div>
         <div class="sheet pause-sheet" id="paused" role="dialog" aria-label="ポーズ" hidden>
           <div class="pause-panel" id="pause-menu">
             <h2>PAUSED</h2><button type="button" class="primary" id="resume">BACK TO GAME</button>
@@ -488,6 +518,27 @@
           <span class="label">ABILITIES</span><div class="slots abilities" id="ability-slots"></div>
           <div id="buff" hidden><span class="label">BUFFS</span><div class="buff-icons" id="buff-icons"></div></div>
         </div>
+        <section id="debug-panel" aria-label="デバッグ設定" hidden>
+          <p id="debug-clock"></p>
+          <div class="debug-actions"><button id="debug-reset-stats" type="button">RESET STATS</button><button id="debug-reset" type="button">RESET</button></div>
+          <fieldset><legend>PLAYER</legend>
+            <div class="debug-actions"><label><input id="debug-invincible" type="checkbox" checked>無敵</label><label><input id="debug-hitbox" type="checkbox">HITBOX</label><button id="debug-heal" type="button">HP全回復</button></div>
+            <label>CT<select id="debug-ct"><option value="normal">通常蓄積</option><option value="full">常時満タン</option></select></label>
+            <label>SP<select id="debug-sp"><option value="normal">通常蓄積</option><option value="full">無制限</option></select></label>
+            <div class="debug-actions"><button id="debug-fill-ct" type="button">CT即時満タン</button><button id="debug-fill-sp" type="button">SP即時満タン</button><button id="debug-enhance" type="button">強化攻撃</button></div>
+          </fieldset>
+          <fieldset id="debug-weapons"><legend>WEAPONS</legend></fieldset>
+          <fieldset id="debug-abilities"><legend>ABILITIES</legend></fieldset>
+          <fieldset id="debug-upgrades"><legend>UPGRADES</legend></fieldset>
+          <fieldset><legend>ENEMIES</legend>
+            <label>種類<select id="debug-enemy"></select></label>
+            <label id="debug-rank-label">ランク<select id="debug-rank"></select></label>
+            <label id="debug-count-label">出現数<input id="debug-count" type="number" min="1" max="40" value="1"></label>
+            <label id="debug-tier-label" hidden>形態<select id="debug-tier"></select></label>
+            <div class="debug-actions"><button id="debug-spawn" type="button">SPAWN</button><button id="debug-dummy" type="button">静止ダミー</button><button id="debug-clear" type="button">CLEAR ENEMIES</button></div>
+            <div class="debug-actions"><label><input id="debug-move" type="checkbox" checked>敵の移動</label><label><input id="debug-attack" type="checkbox" checked>敵の攻撃</label></div>
+          </fieldset>
+        </section>
       </aside>
     </div>
     <nav class="guide-footer" id="practice-nav" hidden><button type="button" id="practice-back">← BACK</button><div class="guide-dots" id="practice-dots"></div><div class="guide-footer-actions"><button type="button" id="reset">RESET</button><button type="button" class="primary" id="next">NEXT →</button></div></nav>
@@ -849,14 +900,14 @@
   }
   const copyRate = [1, .85, .7];
   const foes = {
-    straight: { hp: 22, speed: 125, radius: 15, contact: 10 },
-    wave: { hp: 32, speed: 96, radius: 16, contact: 12 },
-    gun: { hp: 55, speed: 110, radius: 20, contact: 14, firePeriod: 1.45 },
-    charger: { hp: 42, speed: 135, radius: 18, contact: 16, rushSpeed: 310 },
-    fan: { hp: 64, speed: 100, radius: 21, contact: 15, firePeriod: 2.05 },
-    heavy: { hp: 125, speed: 62, radius: 27, contact: 22 },
-    splitter: { hp: 54, speed: 93, radius: 21, contact: 14, split: 2 },
-    support: { hp: 45, speed: 64, radius: 18, contact: 10, shield: .3, aura: 112 },
+    straight: { name: '直進型', hp: 22, speed: 125, radius: 15, contact: 10 },
+    wave: { name: '蛇行型', hp: 32, speed: 96, radius: 16, contact: 12 },
+    gun: { name: '射撃型', hp: 55, speed: 110, radius: 20, contact: 14, firePeriod: 1.45 },
+    charger: { name: '突進型', hp: 42, speed: 135, radius: 18, contact: 16, rushSpeed: 310 },
+    fan: { name: '拡散型', hp: 64, speed: 100, radius: 21, contact: 15, firePeriod: 2.05 },
+    heavy: { name: '重装型', hp: 125, speed: 62, radius: 27, contact: 22 },
+    splitter: { name: '分裂型', hp: 54, speed: 93, radius: 21, contact: 14, split: 2 },
+    support: { name: '支援型', hp: 45, speed: 64, radius: 18, contact: 10, shield: .3, aura: 112 },
   };
   const foeRankColors = ['#65b6d9', '#e5a653', '#df657b'];
   const foeVariants = Object.fromEntries(Object.entries(foes).map(([type, base]) => [type, [
@@ -1416,6 +1467,7 @@
     stopCombatSounds();
     releaseTouchInput();
     guideSuspended = false;
+    if (id !== 'briefing') coverActivations = 0;
     screen = id;
     get('play').dataset.view = id;
     const shopping = id === 'shop';
@@ -1432,16 +1484,16 @@
     get(focusId).focus({ preventScroll: focusId === 'field' });
   }
 
-  function newGame(practice, weapon = weapons[0], lesson = practice ? lessonPage.move : 0) {
+  function newGame(practice, weapon = weapons[0], lesson = practice ? lessonPage.move : 0, debug = null) {
     const main = weaponInstance(weapon);
     game = {
-      practice, lesson, main, recent: [main], phase: 1, playTime: 0, barrier: false,
+      practice, lesson, debug, main, recent: [main], phase: 1, playTime: 0, barrier: false,
       sp: 0, skill: 0, skillUses: [0, 0, 0], grazes: 0, spEarned: 0,
       stats: { hitCount: 0, damageTaken: 0, healed: 0, dodges: 0, switches: 0, earned: 0, spent: 0, missed: 0, rerolls: 0 },
       upgrades: { hp: 0, damage: 0, dodge: 0, sub: 0 }, abilities: new Map(), shop: null,
       loadout: Array(6).fill(null), volleys: [], history: { normal: null, enhanced: null },
       enemies: [], shots: [], hazards: [], coins: [], particles: [], queue: [],
-      credits: practice ? 0 : carry, creditRemainder: 0, kills: 0,
+      credits: practice || debug ? 0 : carry, creditRemainder: 0, kills: 0,
       player: { hp: tuning.hp },
     };
     game.loadout[pickupOrder[0]] = main;
@@ -1457,7 +1509,7 @@
   function beginPhase() {
     const { practice, player } = game;
     Object.assign(game, { paused: false, time: 0, finishing: null, nextWave: 0, wave: 0 });
-    game.transportAt = !practice && game.phase % phasesPerSector === phasesPerSector - 1
+    game.transportAt = !game.debug && !practice && game.phase % phasesPerSector === phasesPerSector - 1
       ? phaseDurations[sector()] * transportTuning.progress : Infinity;
     game.transportSpawned = false;
     for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue', 'hitLabels']) game[key] = [];
@@ -1473,17 +1525,7 @@
     if (isBossPhase()) {
       const spec = bosses[sector()];
       const entryX = spec.kind === 'df' ? width + 210 : width + 100;
-      game.boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x: entryX, entryX, y: height / 2, tier: 0,
-        attack: null, nextAttack: bossTuning.firstFireDelay, normalCount: 0, lastNormal: null };
-      if (spec.kind === 'df') initializeDf(game.boss);
-      game.enemies.push(game.boss);
-      if (spec.turrets) {
-        const turret = bossTuning.fortress;
-        for (const offset of turret.turretOffsets) {
-          game.enemies.push({ type: 'turret', hp: spec.turrets, maxHp: spec.turrets, radius: turret.turretRadius, color: spec.color,
-            contact: turret.turretContact, boss: game.boss, x: game.boss.x - turret.turretX, y: game.boss.y + offset, offset, age: 0 });
-        }
-      }
+      addBoss(spec, entryX, 0);
     }
     Object.assign(player, { x: 120, y: height / 2, dodge: 0, dodgeDuration: 0, charge: dodgeCapacity(), immunity: 0, mirroredFor: 0 });
     for (const weapon of game.loadout.filter(Boolean)) {
@@ -1493,14 +1535,35 @@
     }
     if (game.lesson >= lessonPage.dodge) game.nextWave = Infinity;
     game.practiceShot = 1.2;
-    if (!practice) enterTransition(isBossPhase() ? 'warning' : 'ready');
+    if (game.debug) game.nextWave = Infinity;
+    else if (!practice) enterTransition(isBossPhase() ? 'warning' : 'ready');
     presentBattle();
+  }
+
+  function addBoss(spec, x, tier) {
+    const boss = { ...spec, maxHp: spec.hp, type: 'boss', age: 0, x, entryX: x, y: height / 2, tier,
+      attack: null, nextAttack: bossTuning.firstFireDelay, normalCount: 0, lastNormal: null };
+    if (tier > 0) boss.hp = spec.hp * bossTuning.tierRatios[tier - 1];
+    if (spec.kind === 'df') {
+      initializeDf(boss);
+      if (tier === 2) setDfArmorFlight(boss, false);
+    }
+    game.boss = boss;
+    game.enemies.push(boss);
+    if (spec.turrets) {
+      const turret = bossTuning.fortress;
+      for (const offset of turret.turretOffsets) {
+        game.enemies.push({ type: 'turret', hp: spec.turrets, maxHp: spec.turrets, radius: turret.turretRadius, color: spec.color,
+          contact: turret.turretContact, boss, x: boss.x - turret.turretX, y: boss.y + offset, offset, age: 0 });
+      }
+    }
+    return boss;
   }
 
   function presentBattle() {
     const { practice, lesson } = game;
     presentPlayLayout(practice ? lesson : 0, game.paused);
-    if (!practice) get('mode').textContent = game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
+    if (!practice) get('mode').textContent = game.debug ? 'DEBUG ROOM' : game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
     show('play', game.paused ? 'resume' : 'field');
     updateInventory();
     updateHud();
@@ -1510,11 +1573,16 @@
   function presentPlayLayout(lesson, paused = false, cover = false) {
     const guided = lesson > 0 || cover;
     const interactive = !cover && guided && lesson < lessonPage.shop;
+    const debug = !guided && Boolean(game?.debug);
     get('practice-info').hidden = get('practice-nav').hidden = !guided;
     get('controls-label').hidden = get('practice-controls').hidden = !interactive;
-    get('battle-credit').hidden = get('extras').hidden = guided;
+    get('battle-credit').hidden = get('extras').hidden = guided || debug;
     get('pause').hidden = guided || paused;
-    get('paused').hidden = !paused;
+    get('paused').hidden = debug || !paused;
+    get('debug-panel').hidden = get('debug-exit').hidden = !debug;
+    get('debug-stop').hidden = !debug || (!paused && !game.debug.dead);
+    get('play').classList.toggle('debug-room', debug);
+    get('play-layout').classList.toggle('debug-layout', debug);
     get('guide-exit').hidden = !guided;
     get('guide-exit').classList.toggle('guide-control-reserved', !pausedRun);
     get('reset').classList.toggle('guide-control-reserved', !interactive);
@@ -1536,7 +1604,7 @@
   }
 
   function isBossPhase() {
-    return !game.practice && game.phase % phasesPerSector === 0;
+    return !game.debug && !game.practice && game.phase % phasesPerSector === 0;
   }
 
   function sector() {
@@ -1577,7 +1645,7 @@
     game.stats.switches += 1;
     game.main = weapon;
     game.recent = [weapon, ...game.recent.filter((previous) => previous !== weapon)];
-    if (game.boost > 0 || weapon.cooldown > 0) return;
+    if (game.boost > 0 || (weapon.cooldown > 0 && !game.debug?.ctFull)) return;
     activateEnhanced([weapon]);
   }
 
@@ -1729,6 +1797,7 @@
     } else if (pattern === 'blast') {
       const center = { x: x + profile.offset[mode], y };
       const radius = profile.radius[mode][size];
+      if (game.debug?.hitbox) recordDebugHitbox(hitboxCircle(center, radius));
       damageArea(attack, (enemy) => hitsEnemy(center, enemy, radius));
       addEffect(attack, 'weaponBlast', weaponVisuals.blast.wave[mode], { ...center, radius, enhanced });
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'explosion');
@@ -1742,6 +1811,7 @@
       if (index === 0) shakeWeapon(attack.spec, enhanced, 'shot');
     } else if (pattern === 'chain') {
       const range = profile.range + size * profile.rangeGrowth;
+      if (game.debug?.hitbox) recordDebugHitbox(hitboxCircle(attack, range));
       const count = enhanced ? profile.enhancedCount[size] : 1;
       const targets = game.enemies.filter((enemy) => enemy.hp > 0 && inside(enemy, 0) && distance(attack, enemy) <= range)
         .sort((a, b) => distance(attack, a) - distance(attack, b)).slice(0, count);
@@ -1758,6 +1828,7 @@
       const center = { x: random(radius, (game.arena?.width ?? width) - radius), y: random(radius, (game.arena?.height ?? height) - radius) };
       addEffect(attack, 'stigma', profile.life[mode][size], { ...center, radius, attack, nextPulse: 0 });
     } else if (pattern === 'punish') {
+      if (game.debug?.hitbox) recordDebugHitbox(hitboxRect(0, 0, width, height));
       const target = strongestOnScreen();
       if (!target) return false;
       const count = profile.count[mode] + size * profile.growth[mode];
@@ -1809,6 +1880,11 @@
       const angle = from + (to - from) * i / 12;
       return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
     });
+    if (game.debug?.hitbox) {
+      const path = new Path2D();
+      for (const point of points) hitboxCircle(point, thickness / 2, path);
+      recordDebugHitbox(path);
+    }
     damageArea(attack, (enemy) => points.some((point) => hitsEnemy(point, enemy, thickness / 2)));
   }
 
@@ -1859,7 +1935,7 @@
       const levelScale = betweenShots ? 1 : weaponTuning.normalIntervalScale[level - 1];
       weapon.fire += interval * levelScale * timingScale(weapon);
     }
-    if (normal > 0 && game.main.cooldown === 0 && (!game.practice || weaponPractice(game.lesson))) {
+    if (normal > 0 && game.main?.cooldown === 0 && (!game.practice || weaponPractice(game.lesson))) {
       activateEnhanced([game.main]);
     }
     const repeats = game.repeats;
@@ -1902,11 +1978,12 @@
     if (!skillReady(i)) return;
     const { id, cost } = skills[i];
     sound(id);
-    game.sp -= cost;
+    if (!game.debug?.spFull) game.sp -= cost;
     game.skillUses[i] += 1;
     if (id === 'heal') {
       healPlayer(maxHp() * specialTuning.healFraction);
     } else if (id === 'shock') {
+      if (game.debug?.hitbox) recordDebugHitbox(hitboxRect(0, 0, width, height));
       game.feedback.shock = feedbackTuning.shock;
       startShake('shock');
       for (const hazard of game.hazards) {
@@ -1999,6 +2076,7 @@
   }
 
   function moveEnemy(enemy, dt) {
+    if (game.debug?.enemyMove === false) return;
     const step = enemy.speed * dt;
     if (enemy.type === 'wave') {
       const sway = Math.cos(enemy.age * enemyTuning.waveFrequency + enemy.drift) * enemyTuning.waveAmplitude * enemyTuning.waveFrequency * dt;
@@ -2011,10 +2089,17 @@
   }
 
   function updateFoe(enemy, dt) {
+    if (enemy.type === 'dummy') return;
+    if (game.debug?.enemyAttack === false) {
+      moveEnemy(enemy, dt);
+      return;
+    }
     if (enemy.type === 'charger') {
       if (enemy.rush) {
-        enemy.x += Math.cos(enemy.rushAngle) * enemy.rushSpeed * dt;
-        enemy.y += Math.sin(enemy.rushAngle) * enemy.rushSpeed * dt;
+        if (game.debug?.enemyMove !== false) {
+          enemy.x += Math.cos(enemy.rushAngle) * enemy.rushSpeed * dt;
+          enemy.y += Math.sin(enemy.rushAngle) * enemy.rushSpeed * dt;
+        }
       } else if (enemy.stepIn < enemyTuning.chargeApproach) {
         moveEnemy(enemy, dt);
       } else {
@@ -2027,7 +2112,8 @@
       }
       return;
     }
-    if (!enemy.firePeriod || enemy.stepIn < enemyTuning.fireApproach || enemy.age > enemyTuning.fireUntil) {
+    const approaching = game.debug?.enemyMove !== false && enemy.stepIn < enemyTuning.fireApproach;
+    if (!enemy.firePeriod || approaching || enemy.age > enemyTuning.fireUntil) {
       moveEnemy(enemy, dt);
       return;
     }
@@ -2118,7 +2204,7 @@
 
   function damagePlayer(amount, dx = -1, dy = 0) {
     const p = game.player;
-    if (game.practice || p.immunity > 0 || p.dodge > 0) return false;
+    if (game.practice || game.debug?.invincible || p.immunity > 0 || p.dodge > 0) return false;
     const damage = Math.min(p.hp, amount * (game.barrier ? 1 - barrierReduction : 1));
     if (damage <= 0) return false;
     p.hp -= damage;
@@ -2211,6 +2297,7 @@
   }
 
   function enemyShot(enemy, angle, speed, damage) {
+    if (game.debug?.enemyAttack === false) return;
     const hazard = { x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage };
     game.hazards.push(hazard);
     return hazard;
@@ -2477,7 +2564,15 @@
   }
 
   function updateBossBeams() {
-    const boss = game.boss;
+    for (const boss of activeBosses()) updateBossBeamCollisions(boss);
+  }
+
+  function activeBosses() {
+    if (game.debug) return game.enemies.filter((enemy) => enemy.type === 'boss' && enemy.hp > 0);
+    return game.boss ? [game.boss] : [];
+  }
+
+  function updateBossBeamCollisions(boss) {
     if (!boss?.attack) return;
     const elapsed = boss.age - boss.attack.start;
     const player = game.player;
@@ -2506,23 +2601,27 @@
     const { tier } = boss;
     if (boss.kind === 'df') {
       const profile = bossTuning.df;
-      boss.x = profile.x;
-      boss.y = profile.y + profile.amplitude * Math.sin(boss.age * Math.PI * 2 / profile.period);
-      updateDfArmor(boss);
-      runBossAttack(boss, profile);
+      if (game.debug?.enemyMove !== false) {
+        boss.x = profile.x;
+        boss.y = profile.y + profile.amplitude * Math.sin(boss.age * Math.PI * 2 / profile.period);
+        updateDfArmor(boss);
+      }
+      if (game.debug?.enemyAttack !== false) runBossAttack(boss, profile);
       return;
     }
-    boss.x = Math.max(width * bossTuning.anchor, boss.x - dt * bossTuning.arrivalSpeed);
     const movement = boss.kind === 'fortress' ? 'fortress' : 'other';
     const amplitude = bossTuning.amplitude[movement] + (movement === 'other' ? tier * bossTuning.amplitude.perTier : 0);
-    boss.y = height / 2 + Math.sin(boss.age * bossTuning.frequency[movement]) * amplitude;
+    if (game.debug?.enemyMove !== false) {
+      boss.x = Math.max(width * bossTuning.anchor, boss.x - dt * bossTuning.arrivalSpeed);
+      boss.y = height / 2 + Math.sin(boss.age * bossTuning.frequency[movement]) * amplitude;
+    }
     if (boss.kind === 'fortress') {
       for (const turret of bossTurrets(boss)) {
         turret.x = boss.x - bossTuning.fortress.turretX;
         turret.y = boss.y + turret.offset;
       }
     }
-    runBossAttack(boss, bossTuning[boss.kind]);
+    if (game.debug?.enemyAttack !== false) runBossAttack(boss, bossTuning[boss.kind]);
   }
 
 
@@ -2571,6 +2670,7 @@
   }
 
   function nextChainTarget(shot, origin = shot) {
+    if (game.debug?.hitbox) recordDebugHitbox(hitboxCircle(origin, shot.range));
     let target = null;
     let closest = shot.range;
     for (const enemy of game.enemies) {
@@ -2667,6 +2767,7 @@
   }
 
   function chainHit(shot, target, impact = shot) {
+    if (game.debug?.hitbox) recordDebugHitbox(hitboxCircle(impact, weaponTuning.projectileRadius));
     shot.straight = false;
     damageEnemy(target, shot.damage, shot.weapon, impact);
     shot.hits.add(target);
@@ -2683,7 +2784,7 @@
       const { attack, radius } = zone;
       if (attack.enhanced) {
         for (const enemy of game.enemies) {
-          if (enemy.type === 'boss' || enemy.type === 'turret' || enemy.type === 'transport') continue;
+          if (['boss', 'turret', 'transport', 'dummy'].includes(enemy.type)) continue;
           const gap = distance(enemy, zone);
           if (gap <= 1 || gap > radius) continue;
           const pull = Math.min(gap, dt * weaponTuning.stigma.pullSpeed) / gap;
@@ -2703,6 +2804,16 @@
     game.kills += 1;
     if (enemy.type === 'boss') {
       enemy.attack = null;
+      if (game.debug) {
+        for (const part of bossTurrets(enemy)) part.hp = 0;
+        game.boss = activeBosses().at(-1) ?? null;
+        const kind = enemy.kind === 'df' ? 'final-defeat' : 'boss-defeat';
+        const animation = { kind, time: 0, duration: transitionDurations[kind] };
+        prepareBossDefeat(enemy, animation);
+        game.debug.defeats.push(animation);
+        dropCoins(enemy, economyTuning.bossDrops, 72);
+        return;
+      }
       enterTransition(enemy.kind === 'df' ? 'final-defeat' : 'boss-defeat');
       prepareBossDefeat(enemy);
       dropCoins(enemy, economyTuning.bossDrops.map((value) => value + sector()), 72);
@@ -2722,7 +2833,7 @@
       breakApart(enemy, 7, 95, feedbackTuning.enemyBreak);
       sound('kill');
       const { coin, coinCounts } = transportTuning;
-      dropCoins(enemy, Array(coinCounts[sector()]).fill(coin), enemy.radius);
+      dropCoins(enemy, Array(coinCounts[enemy.debugRank ?? sector()]).fill(coin), enemy.radius);
     } else {
       breakApart(enemy, 7, 95, feedbackTuning.enemyBreak);
       sound('kill');
@@ -2822,6 +2933,7 @@
     if (!hit && shot.life > 0 && shot.x < arena.width) return;
     const x = Math.min(shot.x, arena.width - 2);
     const radius = profile.radius[Number(shot.enhanced)][shot.level - 1];
+    if (game.debug?.hitbox) recordDebugHitbox(hitboxRect(x - radius, 0, radius * 2, arena.height));
     damageArea(shot, (enemy) => hitsEnemyColumn(enemy, x, radius));
     addEffect(shot, 'lightColumn', weaponVisuals.vertical.beam[Number(shot.enhanced)], { x, radius, height: arena.height, enhanced: shot.enhanced });
     shakeWeapon(shot.spec, shot.enhanced, 'beam', Math.PI / 2);
@@ -2847,6 +2959,12 @@
     if (dealt <= 0) return;
     if (weapon) weapon.damage += dealt;
     enemy.hp -= dealt;
+    if (game.debug) {
+      const stats = game.debug.stats;
+      stats.started = true;
+      stats.damage += dealt;
+      stats.hits += 1;
+    }
     enemy.flash = feedbackTuning.flash;
     if (impact) addEffect({ color: '#ffffff' }, 'impact', feedbackTuning.impact, { x: impact.x, y: impact.y });
     if (game.preview) return;
@@ -2959,7 +3077,7 @@
     slots.forEach((slot, index) => {
       const weapon = game.loadout[index];
       const [, icon, level, meter] = slot.children;
-      slot.classList.toggle('active', weapon === game.main);
+      slot.classList.toggle('active', !!weapon && weapon === game.main);
       slot.classList.toggle('sub', subs.includes(weapon));
       slot.style.setProperty('--weapon', weapon?.spec.color || 'transparent');
       const id = weapon?.spec.id ?? '';
@@ -2970,12 +3088,12 @@
       level.textContent = weapon ? `Lv.${weapon.level}` : '';
       meter.hidden = !weapon;
       if (!meter.hidden) {
-        const fill = weapon.ctLimit ? 1 - weapon.cooldown / weapon.ctLimit : 0;
+        const fill = weapon.ctLimit ? game.debug?.ctFull ? 1 : 1 - weapon.cooldown / weapon.ctLimit : 0;
         meter.style.transform = `scaleX(${fill})`;
         meter.classList.toggle('ready', fill === 1);
       }
     });
-    get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
+    get('weapon-name').textContent = game.main ? `${game.main.spec.name}  Lv.${game.main.level}` : '—';
     if (game.lesson === lessonPage.states) updatePracticeWeaponStates(subs);
     for (const slot of abilitySlots) {
       const id = slot.dataset.ability;
@@ -2998,6 +3116,7 @@
       bossBar.setAttribute('aria-valuemax', game.boss.maxHp);
       bossBar.setAttribute('aria-valuenow', Math.round(bossHp));
     }
+    else if (game.debug) get('boss-hp').hidden = true;
     renderBanner();
   }
 
@@ -3107,11 +3226,20 @@
   }
 
   function update(dt) {
+    if (game.debug?.dead || game.paused) return;
+    if (game.debug) {
+      if (game.debug.stats.started) game.debug.stats.time += dt;
+      for (const animation of game.debug.defeats) {
+        animation.time += dt;
+        playBossDefeatEvents(animation);
+      }
+      game.debug.defeats = game.debug.defeats.filter(({ time, duration }) => time < duration);
+    }
     for (const shake of game.shakes) shake.age += dt;
     game.shakes = game.shakes.filter(({ age, profile }) => age < profile.duration);
     if (!game.practice) game.playTime += dt;
     if (game.transition) { updateTransition(dt); return; }
-    const timed = !game.practice && !isBossPhase();
+    const timed = !game.debug && !game.practice && !isBossPhase();
     const phaseTime = phaseDurations[sector()];
     const stepEnd = game.time + dt;
     game.time = timed ? Math.min(phaseTime, stepEnd) : stepEnd;
@@ -3130,6 +3258,12 @@
     if (game.transition) return;
     updateEnemies(dt);
     if (game.player.hp === 0) {
+      if (game.debug) {
+        game.debug.dead = true;
+        syncDebugStop();
+        updateHud();
+        return;
+      }
       enterTransition('game-over');
       startShake('playerDefeat');
       clearCombatProjectiles();
@@ -3144,6 +3278,7 @@
       if (!game.enemies.length) clearNormalPhase();
     }
     updateHud();
+    if (game.debug) renderDebugStats();
   }
 
   function clearNormalPhase() {
@@ -3170,7 +3305,7 @@
     return clamp(time / duration, 0, 1);
   }
 
-  function prepareBossDefeat(boss) {
+  function prepareBossDefeat(boss, transition = game.transition) {
     const { x, y, color, kind } = boss;
     const timing = shakeTuning.defeatTiming[kind];
     if (kind === 'df') {
@@ -3185,7 +3320,7 @@
         events.push(event(dfPoint(boss, [svgX, svgY]), timing.hull + i * timing.interval, 44));
       }
       events.push(event({ x, y }, timing.core, 158, 'finalFinish'));
-      game.transition.defeat = { boss, events };
+      transition.defeat = { boss, events };
       return;
     }
     const parts = kind === 'fortress' ? [y - 86, y + 86, y - 39, y + 39].map((py) => ({ x: x - 24, y: py })) :
@@ -3196,12 +3331,23 @@
       return { ...position, color, radius: 42, at, shake: 'bossBlast' };
     });
     events.push({ x, y, color, radius: 112, at: timing.core, shake: 'bossFinish' });
-    game.transition.defeat = { boss, parts, events };
+    transition.defeat = { boss, parts, events };
   }
 
   function defeatPartPosition(boss, part, time) {
     const scale = boss.kind === 'armor' ? 1 + time * 1.2 : 1;
     return { x: boss.x + (part.x - boss.x) * scale, y: boss.y + (part.y - boss.y) * scale };
+  }
+
+  function playBossDefeatEvents(transition) {
+    const events = transition.defeat.events;
+    while (events.length && transition.time >= events[0].at) {
+      const { x, y, color, radius, shake } = events.shift();
+      burst(x, y, color, radius > 90 ? 80 : 18);
+      addEffect({ color }, 'blast', .6, { x, y, radius });
+      startShake(shake);
+      sound(shake === 'bossBlast' ? 'part' : 'bossFinish');
+    }
   }
 
   function updateTransition(dt) {
@@ -3223,14 +3369,7 @@
       if (boss.kind === 'df') updateDfArmor(boss);
       for (const part of game.enemies) if (part.type === 'turret') part.x = boss.x - bossTuning.fortress.turretX;
     } else if (kind === 'boss-defeat' || kind === 'final-defeat') {
-      const events = transition.defeat.events;
-      while (events.length && transition.time >= events[0].at) {
-        const { x, y, color, radius, shake } = events.shift();
-        burst(x, y, color, radius > 90 ? 80 : 18);
-        addEffect({ color }, 'blast', .6, { x, y, radius });
-        startShake(shake);
-        sound(shake === 'bossBlast' ? 'part' : 'bossFinish');
-      }
+      playBossDefeatEvents(transition);
     }
     if (kind !== 'game-over') updateCoins(dt, kind === 'clear' || kind === 'boss-defeat' || kind === 'final-defeat');
     else updateVisuals(dt);
@@ -4745,10 +4884,20 @@
       if (enemy.hp <= 0) continue;
       if (enemy.type === 'boss') { drawBoss(enemy); continue; }
       if (enemy.type === 'turret') { drawTurret(enemy); continue; }
+      if (enemy.type === 'dummy') {
+        polygon(enemy.x, enemy.y, enemy.radius, 4, Math.PI / 4, '#a4d4df', enemy.flash > 0 ? '#ffffff' : '#274552');
+        continue;
+      }
       drawFoe(enemy);
     }
     if (game.transition?.kind === 'boss-defeat') drawBossDefeat(game.transition);
     if (game.transition?.kind === 'final-defeat') drawDf(game.transition.defeat.boss, game.transition.time);
+    if (game.debug) {
+      for (const animation of game.debug.defeats) {
+        if (animation.kind === 'final-defeat') drawDf(animation.defeat.boss, animation.time);
+        else drawBossDefeat(animation);
+      }
+    }
     for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
 
     drawAttackEffects(ctx);
@@ -4761,6 +4910,7 @@
     }
 
     if (game.transition?.kind !== 'game-over') drawPlayer();
+    if (game.debug?.hitbox) drawDebugHitboxes();
     ctx.restore();
     if (settings.damage) {
       ctx.save();
@@ -4787,13 +4937,97 @@
       }
       ctx.fillText(credit, 17, height - 18);
     }
-    else if (!game.practice && !mobileDisplay() && !isBossPhase()) {
+    else if (!game.debug && !game.practice && !mobileDisplay() && !isBossPhase()) {
       ctx.fillText(`PHASE ${phaseLabel()}  /  ${game.finishing !== null ? 'FINISHING' : clock}`, 17, height - 18);
     }
   }
 
   function drawBossBeams() {
-    const boss = game.boss;
+    for (const boss of activeBosses()) drawBossBeamSet(boss);
+  }
+
+  function hitboxCircle({ x, y }, radius, path = new Path2D()) {
+    path.moveTo(x + radius, y);
+    path.arc(x, y, radius, 0, Math.PI * 2);
+    return path;
+  }
+
+  function hitboxRect(x, y, w, h) {
+    const path = new Path2D();
+    path.rect(x, y, w, h);
+    return path;
+  }
+
+  function hitboxPolygon(origin, region) {
+    const path = new Path2D();
+    region.points.forEach(([x, y], i) => path[i ? 'lineTo' : 'moveTo'](origin.x + x, origin.y + y));
+    path.closePath();
+    return path;
+  }
+
+  function hitboxCapsule(start, end, radius) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    if (!dx && !dy) return hitboxCircle(start, radius);
+    const direction = Math.atan2(dy, dx);
+    const path = new Path2D();
+    path.arc(start.x, start.y, radius, direction + Math.PI / 2, direction + 3 * Math.PI / 2);
+    path.arc(end.x, end.y, radius, direction - Math.PI / 2, direction + Math.PI / 2);
+    path.closePath();
+    return path;
+  }
+
+  function recordDebugHitbox(path) {
+    game.debug.hitShapes.push({ path, expires: game.time + .15 });
+  }
+
+  function drawDebugHitboxes() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#409fff';
+    ctx.globalAlpha = .30;
+    const player = game.player;
+    for (const radius of [tuning.contactRadius, tuning.hazardRadius, economyTuning.pickupRadius]) {
+      ctx.fill(hitboxCircle(player, radius));
+    }
+    ctx.fill(game.abilities.has('magnet') ? hitboxRect(0, 0, width, height) : hitboxCircle(player, economyTuning.magnet));
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0) continue;
+      if (enemy.kind === 'df') {
+        for (const region of dfBodyRegions) ctx.fill(hitboxPolygon(enemy, region));
+        for (const part of enemy.armor) ctx.fill(hitboxPolygon(part, dfArmorRegion));
+      } else ctx.fill(hitboxCircle(enemy, enemy.radius));
+    }
+    for (const hazard of game.hazards) ctx.fill(hitboxCircle(hazard, tuning.hazardRadius));
+    for (const boss of activeBosses()) {
+      if (!boss.attack) continue;
+      for (const beam of boss.attack.beams) {
+        const shape = bossBeamGeometry(beam, boss.age - boss.attack.start);
+        if (shape?.live) ctx.fill(hitboxCapsule(shape.origin, shape, beam.width / 2 + tuning.hazardRadius));
+      }
+    }
+    for (const shot of game.shots) {
+      if (shot.warp) continue;
+      if (shot.kind === 'laser') {
+        const start = Math.max(shot.origin, shot.x - shot.length);
+        ctx.fill(hitboxRect(start, shot.y - shot.radius, shot.x - start, shot.radius * 2));
+      } else {
+        const radius = shot.kind === 'vertical' ? weaponTuning.vertical.seedRadius : weaponTuning.projectileRadius;
+        if (shot.kind !== 'chain' || shot.straight) ctx.fill(hitboxCircle(shot, radius));
+        if (shot.spec?.homing) ctx.fill(hitboxCircle(shot, weaponTuning.homingRange));
+        if (shot.kind === 'vertical') {
+          const aim = verticalAim(shot);
+          ctx.fill(hitboxRect(shot.x, shot.y - radius, Math.max(0, aim.x - shot.x), radius * 2));
+        }
+      }
+    }
+    for (const effect of game.effects) if (effect.kind === 'stigma') ctx.fill(hitboxCircle(effect, effect.radius));
+    game.debug.hitShapes = game.debug.hitShapes.filter(({ expires }) => expires > game.time);
+    for (const { path } of game.debug.hitShapes) ctx.fill(path);
+    ctx.restore();
+  }
+
+  function drawBossBeamSet(boss) {
     if (!boss?.attack || game.transition) return;
     const elapsed = boss.age - boss.attack.start;
     ctx.save();
@@ -4883,7 +5117,7 @@
     const sinceHit = (game.player.hitImmunityDuration ?? 0) - immunity;
     const red = immunity > 0 && sinceHit >= 0 && (settings.reduced || Math.floor(sinceHit * 16) % 2 === 0);
     drawPlayerFeedback();
-    drawShip(ctx, game.main.spec.id, x, y, shipScale, direction, vertical, red ? '#ff7777' : null);
+    drawShip(ctx, game.main?.spec.id ?? 'rapid', x, y, shipScale, direction, vertical, red ? '#ff7777' : null);
 
     if (dodge > 0) {
       ctx.beginPath();
@@ -4909,7 +5143,14 @@
 
   function togglePause() {
     if (screen !== 'play' || game.practice) return;
-    if (game.paused && mobileDisplay() && (portraitMedia.matches || document.hidden)) return;
+    if (game.paused && (document.hidden || (mobileDisplay() && portraitMedia.matches))) return;
+    if (game.debug) {
+      if (game.debug.dead) return;
+      game.paused = !game.paused;
+      syncDebugStop();
+      if (!game.paused) get('field').focus({ preventScroll: true });
+      return;
+    }
     game.paused = !game.paused;
     keys.clear();
     releaseTouchInput();
@@ -5200,11 +5441,12 @@
     };
   });
   window.addEventListener('keydown', (event) => {
-    if (pausedRun && !event.repeat && (event.code === 'Escape' || event.code === 'KeyP')) {
+    if (pausedRun && !game?.debug && !event.repeat && (event.code === 'Escape' || event.code === 'KeyP')) {
       returnToPause();
       return;
     }
-    if (screen !== 'play' || guideSuspended || (mobileDisplay() && portraitMedia.matches) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (screen !== 'play' || game.debug?.dead || guideSuspended || (mobileDisplay() && portraitMedia.matches) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (game.debug && event.target.closest?.('#debug-panel :is(input,select)')) return;
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
     } else if (!game.paused && !game.transition && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
@@ -5258,7 +5500,7 @@
   }
 
   function mobileCombat() {
-    return mobileDisplay() && !portraitMedia.matches && !document.hidden && screen === 'play' && !game.paused && !guideSuspended;
+    return mobileDisplay() && !portraitMedia.matches && !document.hidden && screen === 'play' && !game.paused && !game.debug?.dead && !guideSuspended;
   }
 
   function clearStick() {
@@ -5309,7 +5551,7 @@
     gameShell.inert = portrait;
     touchZone.toggleAttribute('data-floating', settings.stick === 'floating');
     const active = mobileCombat();
-    const mobileBattle = mobile && screen === 'play' && !game.practice;
+    const mobileBattle = mobile && screen === 'play' && !game.practice && !game.debug;
     get('play').classList.toggle('mobile-battle', mobileBattle);
     const skillControls = get('skill-icons');
     const skillsHost = get(mobileBattle ? 'mobile-skill-controls' : 'special-hud');
@@ -5332,7 +5574,7 @@
 
   function syncFullscreenControl() {
     const button = get('fullscreen');
-    const paused = screen === 'play' && !game.practice && game.paused;
+    const paused = screen === 'play' && !game.practice && !game.debug && game.paused;
     const host = paused ? get('paused') : {
       play: get('play-tools'),
       guide: get('play-tools'),
@@ -5390,7 +5632,7 @@
     if (buffs.textContent !== buffText) buffs.textContent = buffText;
     const fieldLabel = get('mobile-field-label');
     const remaining = Math.max(0, Math.ceil(phaseDurations[sector()] - game.time));
-    const label = game.practice ? `CREDIT ◇ ${game.credits}` :
+    const label = game.debug ? '' : game.practice ? `CREDIT ◇ ${game.credits}` :
       isBossPhase() ? '' : `PHASE ${phaseLabel()} / ${game.finishing !== null ? 'FINISHING' : formatClock(remaining)}`;
     if (fieldLabel.textContent !== label) fieldLabel.textContent = label;
     fieldLabel.style.setProperty('--feedback', game.practice ? game.feedback.coin / feedbackTuning.coin : 0);
@@ -5422,6 +5664,7 @@
         guideSuspended = false;
       }
     }
+    if (screen === 'play' && game.debug && document.hidden && !game.paused && !game.debug.dead) togglePause();
     if (mobile && (portraitMedia.matches || document.hidden)) suspendMobileActivity();
     else syncMobileView();
     if (mobile && screen === 'play') updateMobileHud();
@@ -5573,8 +5816,8 @@
     const elapsed = Math.max(0, (now - last) / 1000);
     let remaining = Math.min(.15, elapsed);
     last = now;
-    if (screen === 'play' && !game.paused && !guideSuspended && !(mobileDisplay() && portraitMedia.matches)) {
-      while (remaining > 0 && screen === 'play') {
+    if (screen === 'play' && !game.paused && !game.debug?.dead && !guideSuspended && !(mobileDisplay() && portraitMedia.matches)) {
+      while (remaining > 0 && screen === 'play' && !game.debug?.dead) {
         const dt = Math.min(.02, remaining);
         update(dt);
         remaining -= dt;
@@ -5591,6 +5834,281 @@
     }
     requestAnimationFrame(frame);
   }
+
+  let coverActivations = 0;
+  let debugReturnGame;
+  const debugSlots = { weapons: [], abilities: [], upgrades: [] };
+  const emptyDebugStats = () => ({ started: false, damage: 0, hits: 0, time: 0 });
+  const levelOptions = (max, min = 1) => Array.from({ length: max - min + 1 }, (_, i) => [i + min, `Lv.${i + min}`]);
+  const debugToggleIds = { invincible: 'invincible', hitbox: 'hitbox', move: 'enemyMove', attack: 'enemyAttack' };
+
+  function debugOptions(select, choices) {
+    select.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
+  }
+
+  function debugRow(parent, label) {
+    const row = document.createElement('label');
+    row.className = 'debug-row';
+    row.append(label);
+    parent.append(row);
+    return row;
+  }
+
+  function debugSelect(row, choices, label) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', label);
+    debugOptions(select, choices);
+    row.append(select);
+    return select;
+  }
+
+  function setupDebugControls() {
+    for (const [group, specs, count] of [['weapons', weapons, slots.length], ['abilities', abilities, abilitySlots.length]]) {
+      const parent = get('debug-' + group);
+      for (let i = 0; i < count; i += 1) {
+        const label = group === 'weapons' ? weaponKeys[i] : String(i + 1);
+        const row = debugRow(parent, label);
+        const item = debugSelect(row, [['', '空き枠'], ...specs.map(({ id, name }) => [id, name])], label + ' 装備');
+        const level = debugSelect(row, [[1, 'Lv.1']], label + ' レベル');
+        debugSlots[group].push({ item, level });
+        item.onchange = () => changeDebugEquipment(group, i, item.value, 1);
+        level.onchange = () => changeDebugEquipment(group, i, item.value, Number(level.value));
+      }
+    }
+    for (const spec of basics) {
+      const select = debugSelect(debugRow(get('debug-upgrades'), spec.name), levelOptions(spec.max, 0), spec.name);
+      select.onchange = () => {
+        const hp = maxHp();
+        game.upgrades[spec.id] = Number(select.value);
+        updateDebugVitals(hp);
+      };
+      debugSlots.upgrades.push({ id: spec.id, select });
+    }
+    debugOptions(get('debug-enemy'), [
+      ...Object.entries(foes).map(([id, { name }]) => [id, name]),
+      ['transport', '輸送型'], ...bosses.map(({ kind, name }) => [kind, name]),
+    ]);
+    debugOptions(get('debug-tier'), [[0, '第1形態'], [1, '第2形態'], [2, '第3形態']]);
+    get('debug-enemy').onchange = syncDebugEnemyChoices;
+    for (const [id, key] of Object.entries(debugToggleIds)) {
+      get('debug-' + id).onchange = (event) => {
+        game.debug[key] = event.target.checked;
+        if (key === 'enemyAttack' && !event.target.checked) {
+          for (const boss of activeBosses()) {
+            boss.attack = null;
+            boss.nextAttack = boss.age + bossTuning.firstFireDelay;
+          }
+        }
+        if (key === 'hitbox') game.debug.hitShapes = [];
+        draw();
+      };
+    }
+  }
+
+  function changeDebugEquipment(group, index, id, level) {
+    const debug = game.debug;
+    if (!debug) return;
+    const hp = maxHp();
+    if (group === 'weapons') {
+      const previous = game.loadout[index];
+      if (id && game.loadout.some((weapon, i) => i !== index && weapon?.spec.id === id)) return;
+      let weapon = null;
+      if (id) {
+        weapon = previous?.spec.id === id ? previous : weaponInstance(weapons.find((spec) => spec.id === id));
+        const pending = weapon.ctLimit ? weapon.cooldown / weapon.ctLimit : 1;
+        weapon.level = level;
+        weapon.ctLimit = enhancedCt(weapon);
+        weapon.cooldown = weapon.ctLimit * pending;
+      }
+      game.loadout[index] = weapon;
+      game.recent = game.recent.filter((owned) => owned !== previous || owned === weapon);
+      if (game.main === previous && weapon !== previous) game.main = weapon ?? game.recent[0] ?? game.loadout.find(Boolean) ?? null;
+      if (game.main) game.recent = [game.main, ...game.recent.filter((owned) => owned !== game.main)];
+    } else {
+      const previous = debug.abilitySlots[index];
+      if (id && debug.abilitySlots.some((owned, i) => i !== index && owned === id)) return;
+      if (previous) game.abilities.delete(previous);
+      debug.abilitySlots[index] = id;
+      if (id) game.abilities.set(id, level);
+    }
+    refreshDebugEquipment();
+    updateDebugVitals(hp);
+  }
+
+  function refreshDebugEquipment() {
+    for (const [group, specs, owned] of [
+      ['weapons', weapons, game.loadout.map((weapon) => weapon?.spec.id ?? '')],
+      ['abilities', abilities, game.debug.abilitySlots],
+    ]) {
+      debugSlots[group].forEach(({ item, level }, index) => {
+        const id = owned[index];
+        item.value = id;
+        for (const option of item.options) option.disabled = !!option.value && option.value !== id && owned.includes(option.value);
+        const spec = specs.find((candidate) => candidate.id === id);
+        debugOptions(level, levelOptions(spec?.max ?? (id ? weaponTuning.maxLevel : 1)));
+        level.disabled = !id;
+        level.value = group === 'weapons' ? game.loadout[index]?.level ?? 1 : game.abilities.get(id) ?? 1;
+      });
+    }
+    for (const { id, select } of debugSlots.upgrades) select.value = game.upgrades[id];
+  }
+
+  function updateDebugVitals(previousMax) {
+    if (!game.debug.dead) game.player.hp = clamp(game.player.hp + maxHp() - previousMax, 1, maxHp());
+    game.player.charge = Math.min(dodgeCapacity(), game.player.charge);
+    updateInventory();
+    updateHud();
+    draw();
+  }
+
+  function syncDebugEnemyChoices() {
+    const id = get('debug-enemy').value;
+    const variants = foeVariants[id];
+    const boss = bosses.some(({ kind }) => kind === id);
+    debugOptions(get('debug-rank'), (variants ?? (id === 'transport' ? transportTuning.hp : [])).map((_, i) => [i, i + 1]));
+    get('debug-rank-label').hidden = boss;
+    get('debug-count-label').hidden = boss;
+    get('debug-tier-label').hidden = !boss;
+  }
+
+  function spawnDebugEnemy() {
+    const id = get('debug-enemy').value;
+    const boss = bosses.find(({ kind }) => kind === id);
+    if (boss) {
+      addBoss(boss, boss.kind === 'df' ? bossTuning.df.x : width * bossTuning.anchor, Number(get('debug-tier').value));
+    } else {
+      const rank = Number(get('debug-rank').value);
+      const count = clamp(Math.trunc(Number(get('debug-count').value)) || 1, 1, Number(get('debug-count').max));
+      for (let i = 0; i < count; i += 1) {
+        const y = height * (i + 1) / (count + 1);
+        if (id === 'transport') {
+          const { hp, radius, speed, color, x } = transportTuning;
+          game.enemies.push({ type: id, hp: hp[rank], radius, speed, color, x: width * x, y,
+            dx: 0, dy: 1, age: 0, stepIn: 0, contact: 0, debugRank: rank });
+        } else {
+          addEnemy(id, rank, width - Math.max(60, foeVariants[id][rank].radius), y, -1, 0);
+        }
+      }
+    }
+    updateHud();
+    draw();
+  }
+
+  function renderDebugStats() {
+    const { damage, hits, time } = game.debug.stats;
+    const clock = get('debug-clock');
+    const label = `DMG ${formatValue(damage, '')} · DPS ${time > 0 ? formatValue(damage / time, '') : '—'} · HIT ${hits} · ${time.toFixed(1)}s`;
+    if (clock.textContent !== label) clock.textContent = label;
+  }
+
+  function syncDebugStop() {
+    keys.clear();
+    releaseTouchInput();
+    if (game.paused || game.debug.dead) stopCombatSounds();
+    get('debug-stop').hidden = !game.paused && !game.debug.dead;
+    get('debug-stop-reason').textContent = game.debug.dead ? 'HP 0 · HP全回復またはRESETで再開' : 'PAUSED';
+    get('debug-resume').hidden = game.debug.dead;
+    get('pause').hidden = game.paused || game.debug.dead;
+    syncMobileView();
+  }
+
+  function openDebugRoom() {
+    debugReturnGame = game;
+    newGame(false, starterWeapons[0], 0, {
+      stats: emptyDebugStats(), abilitySlots: Array(abilitySlots.length).fill(''), hitShapes: [], defeats: [],
+      dead: false, invincible: true, hitbox: false, enemyMove: true, enemyAttack: true, ctFull: false, spFull: false,
+    });
+    for (const [id, key] of Object.entries(debugToggleIds)) get('debug-' + id).checked = game.debug[key];
+    for (const id of ['debug-ct', 'debug-sp']) get(id).value = 'normal';
+    get('debug-enemy').selectedIndex = 0;
+    get('debug-count').value = '1';
+    get('debug-panel').scrollTop = 0;
+    syncDebugEnemyChoices();
+    refreshDebugEquipment();
+    renderDebugStats();
+  }
+
+  function debugAction(id, action) {
+    get('debug-' + id).onclick = () => { if (game?.debug) action(); };
+  }
+
+  setupDebugControls();
+  debugAction('exit', () => {
+    game = debugReturnGame;
+    debugReturnGame = undefined;
+    openGuide(0);
+  });
+  debugAction('resume', togglePause);
+  debugAction('spawn', spawnDebugEnemy);
+  debugAction('dummy', () => {
+    game.enemies.push({ type: 'dummy', x: width * .73, y: height / 2, radius: 24, hp: Infinity, age: 0, contact: 0 });
+    draw();
+  });
+  debugAction('clear', () => {
+    game.boss = null;
+    game.enemies = [];
+    game.hazards = [];
+    game.queue = [];
+    game.debug.defeats = [];
+    updateHud();
+    draw();
+  });
+  debugAction('reset-stats', () => {
+    game.debug.stats = emptyDebugStats();
+    renderDebugStats();
+  });
+  debugAction('reset', () => {
+    game.debug.stats = emptyDebugStats();
+    game.debug.hitShapes = [];
+    game.debug.defeats = [];
+    game.debug.dead = false;
+    game.player.hp = maxHp();
+    game.credits = game.creditRemainder = 0;
+    game.sp = game.debug.spFull ? specialTuning.maxSp : 0;
+    game.skill = 0;
+    beginPhase();
+    if (game.debug.ctFull) fillDebugCt();
+    renderDebugStats();
+  });
+  debugAction('heal', () => {
+    const revive = game.debug.dead;
+    healPlayer(maxHp());
+    if (revive) {
+      game.debug.dead = false;
+      game.player.immunity = tuning.hitImmunity;
+      syncDebugStop();
+    }
+    updateHud();
+    draw();
+  });
+  debugAction('enhance', () => { if (game.main && !game.paused && !game.debug.dead) activateEnhanced([game.main]); });
+  debugAction('fill-ct', fillDebugCt);
+  debugAction('fill-sp', () => { game.sp = specialTuning.maxSp; updateHud(); });
+  get('debug-ct').onchange = (event) => {
+    game.debug.ctFull = event.target.value === 'full';
+    if (game.debug.ctFull) fillDebugCt();
+    else updateHud();
+  };
+  get('debug-sp').onchange = (event) => {
+    game.debug.spFull = event.target.value === 'full';
+    if (game.debug.spFull) game.sp = specialTuning.maxSp;
+    updateHud();
+  };
+
+  function fillDebugCt() {
+    for (const weapon of game.loadout) if (weapon?.ctLimit) weapon.cooldown = 0;
+    updateHud();
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    if (screen === 'briefing' && event.target !== get('guide-ship')) coverActivations = 0;
+  });
+  document.addEventListener('keydown', () => { if (screen === 'briefing') coverActivations = 0; }, true);
+  document.addEventListener('click', (event) => {
+    if (screen !== 'briefing') return;
+    coverActivations = event.target === get('guide-ship') ? coverActivations + 1 : 0;
+    if (coverActivations === 5) openDebugRoom();
+  }, true);
 
   const iconCtx = get('guide-ship').getContext('2d');
   iconCtx.beginPath();

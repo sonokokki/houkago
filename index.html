@@ -1057,6 +1057,10 @@
   const cue = (gain, interval, priority, layers, ui = false) => ({ gain, interval, priority, layers, ui });
   const notes = (pitches, spacing, duration, cutoff, gains = []) => pitches.map((pitch, i) =>
     triangle(pitch, duration, gains[i] ?? .5, { at: i * spacing, cutoff }));
+  const startSoundLayer = {
+    cutoff: 3200, q: 1,
+    envelope: { floor: .0001, peakAt: .005, sustainAt: .126, sustainRatio: .65 },
+  };
 
   const seCues = {
     hit: cue(.24, .10, 3, [
@@ -1124,7 +1128,8 @@
       sine([90, 180], .38, .3, { cutoff: 500 }),
     ]),
     start: cue(.13, .10, 2, [
-      triangle([165, 330], .25, .6, { cutoff: 950 }), sine([110, 220], .25, .35, { cutoff: 700 }),
+      triangle(392, .36, .34, startSoundLayer),
+      sine(196, .36, .0704, startSoundLayer),
     ]),
     clear: cue(.16, .10, 2, [...notes([220, 330, 440], .12, .20, 1100), sine(220, .22, .25, { at: .24, cutoff: 1100 })]),
     gameOver: cue(.22, .10, 3, notes([330, 262, 196, 131], .14, .17, 1000)),
@@ -1270,12 +1275,20 @@
   function addAudioLayer(context, part) {
     const end = part.at + part.length;
     const envelope = context.createGain();
-    const attack = clamp(part.attack ?? (part.wave === 'noise' ? .015 : .012), .005, part.length - .01);
-    const decay = Math.max(.01, part.release ?? part.length - attack);
-    envelope.gain.setValueAtTime(0, part.at);
-    envelope.gain.linearRampToValueAtTime(part.gain, part.at + attack);
-    envelope.gain.setValueAtTime(part.gain, Math.max(part.at + attack, end - decay));
-    envelope.gain.exponentialRampToValueAtTime(Math.min(.001, part.gain * .01), end);
+    if (part.envelope) {
+      const { floor, peakAt, sustainAt, sustainRatio } = part.envelope;
+      envelope.gain.setValueAtTime(floor, part.at);
+      envelope.gain.exponentialRampToValueAtTime(part.gain, part.at + peakAt);
+      envelope.gain.setValueAtTime(part.gain * sustainRatio, part.at + sustainAt);
+      envelope.gain.exponentialRampToValueAtTime(floor, end);
+    } else {
+      const attack = clamp(part.attack ?? (part.wave === 'noise' ? .015 : .012), .005, part.length - .01);
+      const decay = Math.max(.01, part.release ?? part.length - attack);
+      envelope.gain.setValueAtTime(0, part.at);
+      envelope.gain.linearRampToValueAtTime(part.gain, part.at + attack);
+      envelope.gain.setValueAtTime(part.gain, Math.max(part.at + attack, end - decay));
+      envelope.gain.exponentialRampToValueAtTime(Math.min(.001, part.gain * .01), end);
+    }
     envelope.connect(context.destination);
 
     const isNoise = part.wave === 'noise';
@@ -1304,7 +1317,7 @@
       const cutoff = part.cutoff ?? (part.wave === 'sawtooth' || part.wave === 'square' ? 2200 : 1500);
       const filter = context.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.Q.value = .3;
+      filter.Q.value = part.q ?? .3;
       filter.frequency.value = cutoff;
       source.connect(filter).connect(envelope);
     }

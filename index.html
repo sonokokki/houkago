@@ -199,7 +199,12 @@
     { id: 'rapid', name: '速射砲', text: '前方へ3発ずつ連射', specialText: '前方3列に連射', color: '#80edd3', mark: 'Ⅲ', pattern: [0], interval: .58, damage: 12, burst: 3, ct: 6, special: { volleys: 6, delay: .07, angles: [0, 0, 0], lines: [-13, 0, 13] } },
     { id: 'spread', name: '拡散砲', text: '前方に扇状の散弾', specialText: '全周に散弾を発射', color: '#f7b795', mark: '⋔', pattern: [-.26, -.13, 0, .13, .26], interval: .43, damage: 9, ct: 5, special: { volleys: 1, angles: Array.from({ length: 18 }, (_, i) => i * Math.PI / 9) } },
     { id: 'homing', name: '誘導弾', text: '近くの敵を追尾', specialText: '多数の独立追尾弾を発射', color: '#b2a5ff', mark: '◈', pattern: [-.12, .12], interval: .36, damage: 11, homing: true, ct: 8, special: { volleys: 1, angles: [-.68, -.51, -.34, -.17, 0, .17, .34, .51, .68] } },
+    { id: 'slash', name: 'とおり雨', text: '前方に「つ」形の斬撃を出す', specialText: '大きな斬撃が手前から奥へ走る', color: '#9ee2ff', mark: '⌢', attack: 'slash', interval: .62, damage: 38, ct: 7, special: { volleys: 4, delay: .12 } },
+    { id: 'blast', name: 'じゅげむ', text: '自機のすぐ前で爆発する', specialText: '範囲と威力が増した単発爆発', color: '#ffc477', mark: '✷', attack: 'blast', interval: .7, damage: 56, ct: 6, special: { volleys: 1 } },
+    { id: 'vertical', name: '青の狭間', text: '起点弾の命中地点か射程限界で縦ビームを出す', specialText: 'より幅広く高威力な縦ビーム', color: '#78aeff', mark: '│', attack: 'vertical', interval: .85, damage: 28, ct: 8, special: { volleys: 1 } },
+    { id: 'laser', name: '放課後の速度', text: '前方へ有限長の貫通レーザーを撃つ', specialText: 'より長く太い高威力のレーザー', color: '#f6f487', mark: '═', attack: 'laser', interval: .58, damage: 32, ct: 6, special: { volleys: 1 } },
   ];
+  const starterWeapons = weapons.slice(0, 3);
   const foes = {
     straight: { hp: 22, speed: 125, radius: 15, color: '#e7a978', contact: 10, sides: 3 },
     wave: { hp: 32, speed: 96, radius: 16, color: '#e592ab', contact: 12, sides: 4 },
@@ -292,7 +297,7 @@
     return slot;
   });
   const offers = [
-    ...weapons.map((spec, index) => ({ ...spec, price: 11 + index * 2, max: 3, type: 'weapon' })),
+    ...weapons.map((spec, index) => ({ ...spec, price: 11 + index % 4 * 2, max: 3, type: 'weapon' })),
     ...abilities.map((spec) => ({ ...spec, type: 'ability' })),
     ...consumables.map((spec) => ({ ...spec, max: 1, type: 'consumable' })),
   ];
@@ -344,7 +349,7 @@
   function beginPhase() {
     const { practice, player } = game;
     Object.assign(game, { paused: false, time: 0, nextWave: 0, wave: 0 });
-    for (const key of ['volleys', 'repeats', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue']) game[key] = [];
+    for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue']) game[key] = [];
     game.boost = 0;
     resetAbilityBuffs();
     game.shock = 0;
@@ -430,7 +435,7 @@
     const { spec, level } = weapon;
     const volleys = volleyCount(spec, level, true);
     for (let i = 0; i < volleys; i += 1) {
-      game.volleys.push({ weapon, time: i * (spec.special.delay ?? 0) });
+      game.volleys.push({ weapon, index: i, time: i * (spec.special.delay ?? 0) });
     }
     const resonance = abilityEffect('resonance') / 100;
     if (resonance > 0) {
@@ -457,14 +462,58 @@
     return [base[0] - extra, ...base, base.at(-1) + extra];
   }
 
-  function fireVolley(weapon, multiplier, enhanced = false) {
+  function fireVolley(weapon, multiplier, enhanced = false, index = 0) {
     const { x, y } = game.player;
     const { spec, level } = weapon;
-    const angles = volleyAngles(spec, level, enhanced);
     const damage = spec.damage * levelPower(level) * damageMultiplier() * multiplier * (enhanced ? 1.8 : 1);
+    if (spec.attack) {
+      fireSpecialPattern({ x, y, weapon, damage, enhanced, index, color: spec.color, level }, spec.attack);
+      return;
+    }
+    const angles = volleyAngles(spec, level, enhanced);
     angles.forEach((angle, i) => {
       game.shots.push({ weapon, damage, enhanced, x: x + 16, y: y + (enhanced ? spec.special.lines?.[i] ?? 0 : 0), angle, life: 1.5 });
     });
+  }
+
+  function fireSpecialPattern(attack, pattern) {
+    const { x, y, level, enhanced, index } = attack;
+    const size = level - 1;
+    if (pattern === 'slash') {
+      const center = { x: x + (enhanced ? 90 + index * 86 : 125), y };
+      const radius = (enhanced ? 65 : 47) + size * 7;
+      strikeArc(attack, center, radius, -1.25, 1.25, enhanced ? 20 : 15);
+    } else if (pattern === 'blast') {
+      const center = { x: x + (enhanced ? 60 : 47), y };
+      const radius = (enhanced ? 107 : 60) + size * 10;
+      damageArea(attack, (enemy) => hitsEnemy(center, enemy, radius));
+      addEffect(attack, 'blast', .27, { ...center, radius });
+    } else if (pattern === 'vertical') {
+      game.shots.push({ ...attack, x: x + 15, angle: 0, life: enhanced ? .77 : .62, kind: pattern });
+    } else if (pattern === 'laser') {
+      game.shots.push({ ...attack, x: x + 15, origin: x, angle: 0, life: 1.15, kind: pattern, hits: new Set(),
+        length: (enhanced ? 163 : 92) + size * 22, radius: (enhanced ? 10 : 4) + size });
+    }
+  }
+
+  function damageArea({ damage, weapon }, matches) {
+    for (const enemy of [...game.enemies]) {
+      if (enemy.hp > 0 && matches(enemy)) damageEnemy(enemy, damage, weapon);
+    }
+    game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
+  }
+
+  function addEffect(attack, kind, life, geometry) {
+    game.effects.push({ kind, color: attack.color, ...geometry, life, duration: life });
+  }
+
+  function strikeArc(attack, center, radius, from, to, thickness) {
+    const points = Array.from({ length: 13 }, (_, i) => {
+      const angle = from + (to - from) * i / 12;
+      return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
+    });
+    damageArea(attack, (enemy) => points.some((point) => hitsEnemy(point, enemy, thickness / 2)));
+    addEffect(attack, 'arc', .24, { ...center, radius, from, to, thickness, reversed: from > to });
   }
 
   function updateWeapons(dt) {
@@ -493,6 +542,7 @@
       weapon.fire -= normal;
       if (weapon.fire > 0) continue;
       fireVolley(weapon, main ? 1 : Math.min(1, .5 + abilityEffect('subPower') / 100));
+      if (game.victoryTime > 0) return;
       if (weapon.burstLeft === 0) weapon.burstLeft = weapon.spec.burst || 1;
       weapon.burstLeft -= 1;
       weapon.fire += weapon.burstLeft > 0 ? .085 : weapon.spec.interval;
@@ -506,7 +556,8 @@
     }
     for (const volley of game.volleys) {
       volley.time -= dt;
-      if (volley.time <= 0) fireVolley(volley.weapon, 1, true);
+      if (volley.time <= 0) fireVolley(volley.weapon, 1, true, volley.index);
+      if (game.victoryTime > 0) return;
     }
     game.volleys = game.volleys.filter((volley) => volley.time > 0);
   }
@@ -839,6 +890,11 @@
 
   function updateShots(dt) {
     for (const shot of game.shots) {
+      if (shot.kind === 'vertical' || shot.kind === 'laser') {
+        updateBeam(shot, dt);
+        if (game.victoryTime > 0) break;
+        continue;
+      }
       const { spec } = shot.weapon;
       if (spec.homing) {
         const target = nearestEnemy(shot);
@@ -857,8 +913,33 @@
       shot.life = 0;
       if (hit.hp > 0) burst(shot.x, shot.y, spec.color, 4);
     }
-    game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, 22));
+    game.shots = game.shots.filter((shot) => shot.life > 0 && inside(shot, shot.kind === 'laser' ? shot.length : 22));
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
+  }
+
+  function updateBeam(shot, dt) {
+    const laser = shot.kind === 'laser';
+    shot.x += (laser ? 920 : 570) * dt;
+    shot.life -= dt;
+    if (laser) {
+      const start = Math.max(shot.origin, shot.x - shot.length);
+      damageArea(shot, (enemy) => {
+        if (shot.hits.has(enemy)) return false;
+        const intersect = (target, pad) => Math.hypot(clamp(target.x, start, shot.x) - target.x, shot.y - target.y) < shot.radius + pad;
+        if (!intersect(enemy, enemy.radius) && !enemy.parts?.some((part) => intersect(part, 14))) return false;
+        shot.hits.add(enemy);
+        return true;
+      });
+      return;
+    }
+    const hit = game.enemies.some((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, 5));
+    if (!hit && shot.life > 0 && shot.x < width) return;
+    const x = Math.min(shot.x, width - 2);
+    const radius = (shot.enhanced ? 55 : 24) + (shot.level - 1) * 6;
+    damageArea(shot, (enemy) => Math.abs(enemy.x - x) < radius + enemy.radius ||
+      enemy.parts?.some((part) => Math.abs(part.x - x) < radius + 14));
+    addEffect(shot, 'vertical', .28, { x, radius, height });
+    shot.life = 0;
   }
 
   function damageEnemy(enemy, amount, weapon) {
@@ -893,6 +974,8 @@
       part.life -= dt;
     }
     game.particles = game.particles.filter((part) => part.life > 0);
+    for (const effect of game.effects) effect.life -= dt;
+    game.effects = game.effects.filter((effect) => effect.life > 0);
   }
 
   function awardCredit(value) {
@@ -1017,6 +1100,7 @@
     updateSpecials(dt);
     updatePlayer(dt);
     updateWeapons(dt);
+    if (game.victoryTime > 0) return;
     updateEnemies(dt);
     if (game.player.hp === 0) return finish(false);
     updateShots(dt);
@@ -1235,11 +1319,16 @@
     demoCtx.lineTo(28, 73);
     demoCtx.fill();
     demoCtx.strokeStyle = '#ed827c';
-    demoCtx.strokeRect(257, 49, 25, 25);
+    const targetX = item.attack === 'slash' ? 118 : item.attack === 'blast' ? 95 : 257;
+    demoCtx.strokeRect(targetX, 49, 25, 25);
     const { special } = item;
     const buying = game.shop.selection.type === 'stock';
     const level = ownedWeapon(item.id)?.level ?? 0;
     const previewLevel = buying && !game.shop.stock[game.shop.selection.index].sold ? level + 1 : level;
+    if (item.attack) {
+      drawPatternPreview(item, previewLevel, enhanced, t);
+      return;
+    }
     const count = volleyCount(item, previewLevel, enhanced);
     const interval = enhanced ? special.delay ?? 0 : .085;
     const angles = volleyAngles(item, previewLevel, enhanced);
@@ -1253,6 +1342,70 @@
         if (x < 257 || y < 49 || y > 74) demoCtx.fillRect(x, y, enhanced ? 9 : 5, enhanced ? 3 : 2);
       });
     }
+  }
+
+  function drawPatternPreview(item, level, enhanced, t) {
+    const color = item.color;
+    if (item.attack === 'slash') {
+      const count = enhanced ? 4 : 1;
+      for (let i = 0; i < count; i += 1) {
+        const age = t - .25 - i * .12;
+        if (age >= 0 && age < .28) drawEffect(demoCtx, { kind: 'arc', x: 96 + i * 39, y: 62, color, radius: (enhanced ? 34 : 25) + level * 2,
+          from: -1.25, to: 1.25, thickness: 9, life: .28 - age, duration: .28 });
+      }
+    } else if (item.attack === 'blast') {
+      const age = t - .3;
+      if (age >= 0 && age < .32) drawEffect(demoCtx, { kind: 'blast', x: 94, y: 62, color, radius: (enhanced ? 51 : 28) + level * 3, life: .32 - age, duration: .32 });
+    } else if (item.attack === 'vertical') {
+      const age = t - .15;
+      if (age >= 0 && age < .55) {
+        demoCtx.fillStyle = color;
+        demoCtx.fillRect(56 + age * 365, 59, 9, 5);
+      } else if (age >= .55 && age < .87) {
+        drawEffect(demoCtx, { kind: 'vertical', x: 257, color, height: demo.height, radius: (enhanced ? 19 : 9) + level * 2, life: .87 - age, duration: .32 });
+      }
+    } else if (item.attack === 'laser' && t > .18) {
+      const front = 56 + (t - .18) * 530;
+      drawLaser(demoCtx, Math.max(56, front - (enhanced ? 82 : 45) - level * 11), front, 62, enhanced ? 9 : 4, color);
+    }
+  }
+
+  function drawLaser(target, from, to, y, thickness, color) {
+    target.fillStyle = color;
+    target.fillRect(from, y - thickness / 2, to - from, thickness);
+    target.fillStyle = '#fffbd9';
+    target.fillRect(from, y - 1, to - from, 2);
+  }
+
+  function drawEffect(target, effect) {
+    const { kind, x, y, radius, color, life, duration } = effect;
+    const fade = clamp(life / duration, 0, 1);
+    target.save();
+    if (kind === 'arc') {
+      target.beginPath();
+      target.arc(x, y, radius, effect.from, effect.to, effect.reversed === true);
+      target.strokeStyle = color;
+      target.lineWidth = effect.thickness * (.5 + fade * .5);
+      target.globalAlpha = fade;
+      target.stroke();
+    } else if (kind === 'blast') {
+      target.beginPath();
+      target.arc(x, y, radius * (1 - fade * .55), 0, Math.PI * 2);
+      target.fillStyle = target.strokeStyle = color;
+      target.lineWidth = 4;
+      target.globalAlpha = fade * .35;
+      target.fill();
+      target.globalAlpha = fade;
+      target.stroke();
+    } else if (kind === 'vertical') {
+      target.globalAlpha = fade * .55;
+      target.fillStyle = color;
+      target.fillRect(x - radius * fade, 0, radius * fade * 2, effect.height);
+      target.globalAlpha = fade;
+      target.fillStyle = '#e1efff';
+      target.fillRect(x - 2, 0, 4, effect.height);
+    }
+    target.restore();
   }
 
   function outline(points, color, fill, lineWidth = 1.5) {
@@ -1411,7 +1564,12 @@
     for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
 
     ctx.lineCap = 'round';
+    for (const effect of game.effects) drawEffect(ctx, effect);
     for (const shot of game.shots) {
+      if (shot.kind === 'laser') {
+        drawLaser(ctx, Math.max(shot.origin, shot.x - shot.length), shot.x, shot.y, shot.radius * 2, shot.weapon.spec.color);
+        continue;
+      }
       ctx.lineWidth = shot.enhanced ? 4 : 3;
       ctx.strokeStyle = shot.weapon.spec.color;
       ctx.beginPath();
@@ -1458,7 +1616,7 @@
   }
 
   function chooseWeapon() {
-    const available = weapons.slice();
+    const available = starterWeapons.slice();
     const buttons = [];
     while (available.length) {
       const [weapon] = available.splice(Math.floor(Math.random() * available.length), 1);

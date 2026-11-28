@@ -17,6 +17,14 @@
   main:has(> #play:not([hidden]) > #play-layout:not(.guide-layout)) { width: calc(var(--battle-width) + var(--battle-hud-width) + 2px); }
   .top, nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 20px; }
   .top { border-bottom: 1px solid var(--line); min-height: 62px; }
+  #play { --guide-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .play-vitals { display: contents; }
+  #play:has(> .guide-layout) .top { display: grid; grid-template-columns: var(--guide-columns); gap: 0; padding-inline: 0; }
+  #play:has(> .guide-layout) .play-vitals { grid-area: 1 / 1; display: flex; align-items: center; gap: 12px; padding-inline: 8px; }
+  #play:has(> .guide-layout) #mode { grid-area: 1 / 2; text-align: right; padding-inline: 18px; }
+  #play:has(> .guide-layout) #dodge { flex: none; }
+  #play:has(> .guide-layout) .special-hud { min-width: 0; }
+  #play:has(> .guide-layout) #skill-icons { white-space: nowrap; }
   .label, .key, output, .slot, .health { font-family: ui-monospace, monospace; letter-spacing: .08em; }
   .label { color: var(--muted); font-size: 12px; }
   .health { display: flex; align-items: center; gap: 10px; color: var(--mint); font-size: 12px; }
@@ -40,7 +48,7 @@
   .ability-slot strong { font-weight: 500; }
   .ability-slot em { color: #e5d6ff; font-style: normal; }
   .layout { display: grid; grid-template-columns: var(--battle-width) var(--battle-hud-width); }
-  .guide-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .guide-layout { grid-template-columns: var(--guide-columns); }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
   .boss-hp { position: absolute; height: 4px; inset: 0 0 auto; background: #41252e; }
   .boss-hp span { display: block; height: 100%; background: #f78996; transform-origin: left; }
@@ -127,7 +135,8 @@
   .guide-cover { display: grid; justify-items: center; gap: 16px; text-align: center; padding: clamp(22px, 7vw, 80px); }
   .guide-cover h1 { font-size: clamp(26px, 5vw, 52px); margin: 0; }
   .guide-cover canvas { width: 120px; }
-  .guide-copy { min-height: 250px; display: grid; align-content: center; gap: 12px; }
+  .guide-copy { align-self: stretch; min-height: 250px; display: grid; align-content: center; gap: 12px; position: relative; padding-block-start: 24px; }
+  #guide-page-label { position: absolute; inset: 0 0 auto auto; text-align: right; }
   .guide-demo-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: center; gap: 20px; padding-block-end: 18px; }
   .guide-demo-layout canvas { border: 1px solid var(--line); background: #0b131c; }
   #play[data-lesson="3"] #dodge { position: relative; outline: 2px solid var(--mint); outline-offset: 4px; }
@@ -170,8 +179,10 @@
   .result-foot .credits { margin: 3px 0 0; }
   @media (max-width: 690px) {
     body { padding: 10px; }
-    #play:has(> .guide-layout) .top { padding-inline: 8px; gap: 6px; flex-wrap: wrap; }
-    .guide-layout, .guide-demo-layout, .choices, .result-main, .result-stats { grid-template-columns: 1fr; }
+    #play { --guide-columns: minmax(0, 1fr); }
+    #play:has(> .guide-layout) .top { grid-template-rows: minmax(24px, auto) auto; row-gap: 6px; }
+    #play:has(> .guide-layout) #mode { grid-area: 2 / 1; padding-inline: 8px; }
+    .guide-demo-layout, .choices, .result-main, .result-stats { grid-template-columns: 1fr; }
     .guide-copy { min-height: auto; }
     .result { aspect-ratio: auto; }
     nav { flex-wrap: wrap; gap: 8px; }
@@ -185,8 +196,10 @@
   <section id="play">
     <header class="top">
       <span class="label" id="mode"></span>
-      <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span><span id="ring-callout" hidden>回避ゲージ</span></div>
-      <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
+      <div class="play-vitals">
+        <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span><span id="ring-callout" hidden>回避ゲージ</span></div>
+        <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
+      </div>
       <button id="pause" type="button" hidden>PAUSE</button>
     </header>
     <div class="layout" id="play-layout">
@@ -265,7 +278,7 @@
     </div>
     <div class="guide-demo-layout" id="guide-demo-layout" hidden>
       <canvas id="guide-demo" width="560" height="315" role="img"></canvas>
-      <div class="guide-copy" id="guide-copy"><span class="label">HOW TO PLAY</span><h2 id="guide-title"></h2><div class="copy-block" id="guide-text"></div></div>
+      <div class="guide-copy" id="guide-copy"><span class="label" id="guide-page-label"></span><h2 id="guide-title"></h2><div class="copy-block" id="guide-text"></div></div>
     </div>
     <nav><button type="button" id="back">← BACK</button><div class="guide-dots" id="guide-dots"></div><button type="button" id="guide-exit" hidden>RETURN TO PAUSE</button><button type="button" id="start">NEXT →</button></nav>
   </section>
@@ -740,7 +753,7 @@
 
   function presentBattle() {
     const { practice, lesson } = game;
-    get('mode').textContent = practice ? `HOW TO PLAY / ${lesson} OF 6` : game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
+    get('mode').textContent = practice ? `HOW TO PLAY / ${lesson} OF ${finalGuidePage}` : game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
     get('practice-info').hidden = get('practice-nav').hidden = !practice;
     get('battle-credit').hidden = practice;
     get('pause').hidden = practice || game.paused;
@@ -3181,6 +3194,7 @@
     get('back').disabled = guidePage === 0;
     if (guidePage) {
       const { title, paragraphs } = guide[guidePage];
+      get('guide-page-label').textContent = `HOW TO PLAY / ${guidePage} OF ${finalGuidePage}`;
       get('guide-title').textContent = title;
       renderParagraphs(get('guide-text'), paragraphs);
       get('guide-demo').setAttribute('aria-label', guidePage === 5 ?

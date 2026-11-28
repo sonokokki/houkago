@@ -29,6 +29,11 @@
   .skill-icon.ready { color: #e8deff; }
   .skill-icon.selected { border-color: #c7b4ff; }
   .skill-icon small { font-size: 10px; }
+  .skill-icon, .ability-slot { position: relative; }
+  .skill-icon.boosting, .ability-slot.boosting { border-color: #c7b4ff; box-shadow: inset 0 0 12px #b596ff3b; color: #e5d6ff; }
+  .skill-icon i, .ability-slot i { position: absolute; inset: auto 2px 0; height: 2px; background: #c2a3ff; transform-origin: left; }
+  .ability-slot strong { font-weight: 500; }
+  .ability-slot em { color: #e5d6ff; font-style: normal; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 226px; }
   .guide-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .field { position: relative; background: #0a121a; display: grid; align-content: center; }
@@ -92,6 +97,15 @@
   .guide-dots span[aria-current] { color: var(--mint); }
   .guide-reset { position: absolute; bottom: 12px; right: 12px; padding: 5px 10px; font-size: 12px; }
   .sheet { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #0a121add; }
+  .pause-sheet { z-index: 3; place-content: safe center; overflow: auto; padding: 12px; }
+  .pause-panel { display: grid; gap: 9px; width: min(340px, 80vw); padding: 16px; border: 1px solid var(--line); background: #131e28; }
+  .pause-panel h2 { margin-bottom: 5px; }
+  .settings-list { display: grid; gap: 8px; margin: 4px 0; font-size: 13px; }
+  .settings-list label { display: grid; grid-template-columns: 1fr minmax(70px, .9fr) 32px; gap: 8px; align-items: center; text-align: left; }
+  .settings-list label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto; }
+  .settings-list input { accent-color: var(--mint); min-width: 0; }
+  .end-actions { display: flex; justify-content: space-between; gap: 8px; }
+  .danger { border-color: #9c4c57; color: #ffc3cb; }
   .result { padding: clamp(16px, 3vw, 34px); aspect-ratio: 16 / 9; display: grid; align-content: space-between; }
   .result-head, .result-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .result-head h2 { margin-top: 5px; color: var(--mint); }
@@ -133,7 +147,31 @@
         <canvas id="field" width="880" height="495" tabindex="-1" aria-label="シューティングのプレイ領域"></canvas>
         <button class="guide-reset" type="button" id="reset" hidden>RESET</button>
         <div class="boss-hp" id="boss-hp" role="progressbar" aria-label="ボスのHP" aria-valuemin="0" hidden><span></span></div>
-        <div class="sheet" id="paused" hidden><h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button></div>
+        <div class="sheet pause-sheet" id="paused" role="dialog" aria-label="ポーズ" hidden>
+          <div class="pause-panel" id="pause-menu">
+            <h2>PAUSED</h2><button type="button" class="primary" id="resume">RESUME</button>
+            <button type="button" id="pause-guide">GUIDE</button><button type="button" id="pause-settings">SETTINGS</button>
+            <button type="button" class="danger" id="pause-end">END RUN</button>
+          </div>
+          <div class="pause-panel" id="settings" hidden>
+            <h2>SETTINGS</h2>
+            <div class="settings-list">
+              <label>MASTER <input type="range" id="set-master" min="0" max="100"><output id="value-master"></output></label>
+              <label>BGM <input type="range" id="set-bgm" min="0" max="100"><output id="value-bgm"></output></label>
+              <label>SE <input type="range" id="set-se" min="0" max="100"><output id="value-se"></output></label>
+              <label>画面揺れ <input type="checkbox" id="set-shake"></label>
+              <label>エフェクト軽減 <input type="checkbox" id="set-reduced"></label>
+              <label>ダメージ数値表示 <input type="checkbox" id="set-damage"></label>
+            </div>
+            <button type="button" id="settings-back">← BACK</button>
+          </div>
+          <div class="pause-panel" id="end-confirm" hidden>
+            <h2>現在のプレイを終了しますか？</h2>
+            <p>武器・アビリティ・基礎強化・HP・SPが初期化されます。所持通貨は次のプレイに引き継がれます。</p>
+            <output class="credits" id="end-credit"></output>
+            <div class="end-actions"><button type="button" id="end-cancel">CANCEL</button><button type="button" class="danger" id="end-accept">END RUN</button></div>
+          </div>
+        </div>
         <section class="shop" id="shop" hidden>
           <header><h1>SHOP</h1><button type="button" id="reroll"></button></header>
           <div><div class="label">STOCK</div><div class="stock" id="stock"></div><div class="label">UPGRADES</div><div class="upgrades" id="upgrades"></div></div>
@@ -160,7 +198,7 @@
         </div>
       </aside>
     </div>
-    <nav id="practice-nav"><button type="button" id="practice-back">← BACK</button><div class="guide-dots" id="practice-dots"></div><button type="button" id="next">NEXT →</button></nav>
+    <nav id="practice-nav"><button type="button" id="practice-back">← BACK</button><div class="guide-dots" id="practice-dots"></div><button type="button" id="practice-exit" hidden>RETURN TO PAUSE</button><button type="button" id="next">NEXT →</button></nav>
   </section>
   <section id="briefing" class="panel" hidden>
     <div class="guide-cover" id="guide-cover">
@@ -169,7 +207,7 @@
       <p>武器を切り替え、敵弾を回避しながら戦います。通貨を集め、ショップで自機を強化しましょう。</p>
     </div>
     <div class="guide-copy" id="guide-copy" hidden><span class="label">HOW TO PLAY</span><h2 id="guide-title"></h2><p id="guide-text"></p><p id="guide-detail"></p></div>
-    <nav><button type="button" id="back">← BACK</button><div class="guide-dots" id="guide-dots"></div><button type="button" id="start">NEXT →</button></nav>
+    <nav><button type="button" id="back">← BACK</button><div class="guide-dots" id="guide-dots"></div><button type="button" id="guide-exit" hidden>RETURN TO PAUSE</button><button type="button" id="start">NEXT →</button></nav>
   </section>
   <section id="select" class="panel" hidden>
     <header class="select-head"><h2>初期武器を選択</h2><div><span class="label">CARRYOVER CREDIT</span><output class="credits" id="initial-credit"></output></div></header>
@@ -339,25 +377,20 @@
     { id: 'barrier', name: 'バリア', text: '次のフェイズ中の被ダメージを10%軽減', price: 8 },
   ];
   const abilitySpecs = Object.fromEntries(abilities.map((item) => [item.id, item]));
-  const buffIcons = [
-    { icon: '◇', name: 'バリア', active: () => game.barrier },
-    { icon: 'ϟ', name: 'CT加速', active: () => game.boost > 0 },
-    { icon: '△', name: '残心', active: () => game.zanshin > 0 },
-    { icon: '▲', name: '逆上', active: () => game.rage > 0 },
-    { icon: '✧', name: 'ECSTASY', active: () => game.ecstasy > 0 },
-  ].map(({ icon, name, active }) => {
-    const node = document.createElement('span');
-    node.className = 'buff-icon';
-    node.textContent = icon;
-    node.title = name;
-    node.setAttribute('role', 'img');
-    node.setAttribute('aria-label', name);
-    get('buff-icons').append(node);
-    return { node, active };
-  });
+  const barrierIcon = document.createElement('span');
+  barrierIcon.className = 'buff-icon';
+  barrierIcon.textContent = '◇';
+  barrierIcon.title = 'バリア';
+  barrierIcon.setAttribute('role', 'img');
+  barrierIcon.setAttribute('aria-label', 'バリア');
+  get('buff-icons').append(barrierIcon);
+  const boostMeter = document.createElement('i');
+  boostMeter.hidden = true;
+  skillIcons[2].append(boostMeter);
   const abilitySlots = Array.from({ length: 4 }, () => {
     const slot = document.createElement('div');
-    slot.className = 'slot';
+    slot.className = 'slot ability-slot';
+    slot.append(document.createElement('strong'), document.createElement('em'), document.createElement('i'));
     get('ability-slots').append(slot);
     return slot;
   });
@@ -370,9 +403,86 @@
   let game;
   let carry = 0;
   let guidePage = 0;
+  let pausedRun = null;
   let starterChoices = [];
   let selectedStarter = 0;
   let starterPreviewStart = 0;
+  const settings = { master: .65, bgm: .42, se: .75, shake: true, reduced: false, damage: true };
+  const audio = { context: null, beat: 0, next: 0 };
+  const musicNotes = [52, 59, 55, 62, 48, 55, 52, 59, 50, 57, 53, 60, 47, 54, 50, 57];
+
+  function startAudio() {
+    if (!window.AudioContext) return;
+    if (!audio.context) {
+      audio.context = new AudioContext();
+      audio.master = audio.context.createGain();
+      audio.bgm = audio.context.createGain();
+      audio.se = audio.context.createGain();
+      audio.master.connect(audio.context.destination);
+      audio.bgm.connect(audio.master);
+      audio.se.connect(audio.master);
+      updateAudioLevels();
+    }
+    if (audio.context.state === 'suspended') audio.context.resume().catch(() => {});
+  }
+
+  function updateAudioLevels() {
+    if (!audio.context) return;
+    for (const channel of ['master', 'bgm', 'se']) audio[channel].gain.value = settings[channel];
+  }
+
+  function tone(channel, frequency, duration, volume, start = audio.context.currentTime) {
+    const oscillator = audio.context.createOscillator();
+    const envelope = audio.context.createGain();
+    oscillator.type = 'triangle';
+    oscillator.frequency.value = frequency;
+    envelope.gain.setValueAtTime(.001, start);
+    envelope.gain.exponentialRampToValueAtTime(volume, start + .024);
+    envelope.gain.exponentialRampToValueAtTime(.001, start + duration);
+    oscillator.connect(envelope).connect(audio[channel]);
+    oscillator.start(start);
+    oscillator.stop(start + duration);
+  }
+
+  function sound(name) {
+    if (!audio.context) return;
+    const cues = { hit: [138, .11, .13], buy: [660, .13, .13], break: [88, .25, .2], signal: [352, .13, .12] };
+    tone('se', ...cues[name]);
+    if (name === 'buy') tone('se', 880, .16, .11, audio.context.currentTime + .07);
+  }
+
+  function updateMusic() {
+    if (audio.context?.state !== 'running' || settings.master === 0 || settings.bgm === 0) return;
+    const inRun = screen === 'shop' || (screen === 'play' && !game.practice && !game.paused);
+    if (!inRun || audio.context.currentTime < audio.next) return;
+    const note = musicNotes[audio.beat % musicNotes.length];
+    tone('bgm', 440 * 2 ** ((note - 69) / 12), .29, .095);
+    audio.beat += 1;
+    audio.next = audio.context.currentTime + .34;
+  }
+
+  for (const channel of ['master', 'bgm', 'se']) {
+    const input = get(`set-${channel}`);
+    const output = get(`value-${channel}`);
+    input.value = Math.round(settings[channel] * 100);
+    output.value = input.value;
+    input.oninput = () => {
+      settings[channel] = Number(input.value) / 100;
+      output.value = input.value;
+      startAudio();
+      updateAudioLevels();
+      if (channel === 'se') sound('signal');
+    };
+  }
+  for (const option of ['shake', 'reduced', 'damage']) {
+    const input = get(`set-${option}`);
+    input.checked = settings[option];
+    input.onchange = () => {
+      settings[option] = input.checked;
+      if (!settings.damage && game) game.hitLabels = [];
+      if (screen === 'play') draw();
+    };
+  }
 
   const weaponKeys = ['U', 'I', 'O', 'J', 'K', 'L'];
   const pickupOrder = [3, 4, 5, 0, 1, 2];
@@ -425,7 +535,8 @@
   function beginPhase() {
     const { practice, player } = game;
     Object.assign(game, { paused: false, time: 0, nextWave: 0, wave: 0 });
-    for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue']) game[key] = [];
+    for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue', 'hitLabels']) game[key] = [];
+    game.shake = 0;
     game.boost = 0;
     resetAbilityBuffs();
     game.shock = 0;
@@ -833,7 +944,8 @@
   }
 
   function burst(x, y, color, count) {
-    for (let index = 0; index < count; index += 1) {
+    const amount = settings.reduced ? Math.ceil(count * .3) : count;
+    for (let index = 0; index < amount; index += 1) {
       const angle = random(0, Math.PI * 2);
       const speed = random(35, 170);
       game.particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, color, life: random(.12, .45) });
@@ -871,6 +983,9 @@
     p.hp -= damage;
     game.stats.hitCount += 1;
     game.stats.damageTaken += damage;
+    addHitLabel(p, damage, '#ff9585');
+    game.shake = .24;
+    sound('hit');
     p.immunity = tuning.hitImmunity + abilityEffect('immunity');
     game.ecstasy += abilityEffect('ecstasy');
     if (game.abilities.has('rage')) game.rage = abilityBuffTime;
@@ -1193,8 +1308,14 @@
     const dealt = Math.min(enemy.hp, amount * (shield ? 1 - shield.shield : 1));
     if (weapon) weapon.damage += dealt;
     enemy.hp -= dealt;
+    addHitLabel(enemy, dealt, '#d9f7f2');
     if (enemy.hp === 0) defeat(enemy);
     else if (enemy.type === 'boss') updateBossArmor(enemy);
+  }
+
+  function addHitLabel(point, amount, color) {
+    if (!settings.damage || amount <= 0) return;
+    game.hitLabels.push({ x: point.x + random(-10, 10), y: point.y - 14, text: String(Math.max(1, Math.round(amount))), color, life: .55 });
   }
 
   function updateCoins(dt) {
@@ -1227,6 +1348,12 @@
     game.particles = game.particles.filter((part) => part.life > 0);
     for (const effect of game.effects) effect.life -= dt;
     game.effects = game.effects.filter((effect) => effect.life > 0);
+    game.shake = Math.max(0, game.shake - dt);
+    for (const label of game.hitLabels) {
+      label.y -= 34 * dt;
+      label.life -= dt;
+    }
+    game.hitLabels = game.hitLabels.filter((label) => label.life > 0);
   }
 
   function awardCredit(value) {
@@ -1265,6 +1392,9 @@
       node.classList.toggle('ready', ready);
       node.setAttribute('aria-label', `${skills[index].name} ${skills[index].cost} SP${selected ? '、選択中' : ''}${ready ? '、使用可能' : ''}`);
     });
+    skillIcons[2].classList.toggle('boosting', game.boost > 0);
+    boostMeter.hidden = game.boost <= 0;
+    boostMeter.style.transform = `scaleX(${game.boost / specialTuning.boostTime})`;
     get('credit').textContent = `◇ ${game.credits.toLocaleString('ja-JP')}`;
     const subs = subWeapons();
     const unlocked = game.loadout.filter(Boolean).length >= 2;
@@ -1284,13 +1414,17 @@
       }
     });
     get('weapon-name').textContent = `${game.main.spec.name}  Lv.${game.main.level}`;
-    let hasBuff = false;
-    for (const { node, active } of buffIcons) {
-      const visible = active();
-      node.hidden = !visible;
-      hasBuff ||= visible;
+    for (const slot of abilitySlots) {
+      const id = slot.dataset.ability;
+      const [, detail, meter] = slot.children;
+      const time = id === 'zanshin' || id === 'rage' ? game[id] : 0;
+      const active = time > 0;
+      slot.classList.toggle('boosting', active);
+      meter.hidden = !active;
+      meter.style.transform = `scaleX(${time / abilityBuffTime})`;
+      detail.textContent = id === 'ecstasy' ? `+${game.ecstasy}%` : '';
     }
-    get('buff').hidden = !hasBuff;
+    get('buff').hidden = !game.barrier;
     if (game.boss) {
       const bossHp = Math.max(0, game.boss.hp);
       get('boss-hp').firstElementChild.style.transform = `scaleX(${bossHp / game.boss.maxHp})`;
@@ -1303,7 +1437,7 @@
     const owned = Array.from(game.abilities.entries());
     abilitySlots.forEach((slot, i) => {
       const [id, level] = owned[i] ?? [];
-      slot.textContent = id ? `${abilitySpecs[id].name} Lv.${level}` : '';
+      slot.firstElementChild.textContent = id ? `${abilitySpecs[id].name} Lv.${level}` : '';
       slot.title = id ? abilitySpecs[id].text : '';
       slot.dataset.ability = id ?? '';
       const interactive = screen === 'shop' && Boolean(id);
@@ -1322,7 +1456,7 @@
     });
   }
 
-  function finish(clear) {
+  function finish(clear, heading = clear ? 'GAME CLEAR' : 'GAME OVER') {
     game.totalTime += game.time;
     if (clear) {
       for (const coin of game.coins) awardCredit(coin.value);
@@ -1333,7 +1467,7 @@
     }
     carry = game.credits;
     get('result-phase').textContent = `RESULT / PHASE ${phaseLabel()}`;
-    get('result-heading').textContent = clear ? 'GAME CLEAR' : 'GAME OVER';
+    get('result-heading').textContent = heading;
     get('result-time').textContent = `${Math.floor(game.totalTime + .001)}秒`;
     renderResult();
     show('result', 'retry');
@@ -1901,6 +2035,11 @@
   function draw() {
     ctx.fillStyle = '#0b131c';
     ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    if (settings.shake && game.shake > 0) {
+      const amount = game.shake * 15;
+      ctx.translate(Math.sin(game.shake * 210) * amount, Math.cos(game.shake * 145) * amount);
+    }
     ctx.strokeStyle = '#16242e';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1912,8 +2051,8 @@
       const progress = 1 - game.shock / .32;
       ctx.beginPath();
       ctx.arc(game.player.x, game.player.y, 35 + progress * width, 0, Math.PI * 2);
-      ctx.lineWidth = 16 * (1 - progress);
-      ctx.strokeStyle = `rgba(191, 161, 255, ${1 - progress})`;
+      ctx.lineWidth = (settings.reduced ? 7 : 16) * (1 - progress);
+      ctx.strokeStyle = `rgba(191, 161, 255, ${(1 - progress) * (settings.reduced ? .5 : 1)})`;
       ctx.stroke();
     }
 
@@ -1970,6 +2109,8 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    if (settings.damage) drawHitLabels();
+    ctx.restore();
 
     ctx.font = '14px monospace';
     ctx.fillStyle = '#92aab1';
@@ -1979,13 +2120,40 @@
     else if (!isBossPhase()) ctx.fillText(`PHASE ${phaseLabel()}  /  ${clock}`, 17, height - 18);
   }
 
+  function drawHitLabels() {
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#071019';
+    for (const label of game.hitLabels) {
+      ctx.globalAlpha = Math.min(1, label.life / .24);
+      ctx.fillStyle = label.color;
+      ctx.strokeText(label.text, label.x, label.y);
+      ctx.fillText(label.text, label.x, label.y);
+    }
+  }
+
   function togglePause() {
     if (screen !== 'play' || game.practice) return;
     game.paused = !game.paused;
     keys.clear();
     get('paused').hidden = !game.paused;
     get('pause').hidden = game.paused;
-    get(game.paused ? 'resume' : 'field').focus();
+    if (game.paused) showPausePage('pause-menu', 'resume');
+    else get('field').focus();
+  }
+
+  function showPausePage(id, focusId) {
+    for (const page of ['pause-menu', 'settings', 'end-confirm']) get(page).hidden = page !== id;
+    get(focusId).focus();
+  }
+
+  function returnToPause() {
+    if (!pausedRun) return;
+    game = pausedRun;
+    pausedRun = null;
+    presentBattle();
+    showPausePage('pause-menu', 'pause-guide');
   }
 
   function chooseWeapon() {
@@ -2035,6 +2203,7 @@
 
   function openGuide(page) {
     guidePage = clamp(page, 0, finalGuidePage);
+    get('guide-exit').hidden = get('practice-exit').hidden = !pausedRun;
     if (guidePage >= 1 && guidePage <= 4) {
       const lesson = guide[guidePage];
       get('practice-title').textContent = lesson.title;
@@ -2054,7 +2223,7 @@
       get('guide-text').textContent = text;
       get('guide-detail').textContent = detail;
     }
-    get('start').textContent = guidePage === finalGuidePage ? 'START →' : 'NEXT →';
+    get('start').textContent = guidePage === finalGuidePage ? pausedRun ? 'RETURN TO PAUSE' : 'START →' : 'NEXT →';
     guidePosition('guide-dots');
     show('briefing', 'start');
   }
@@ -2063,9 +2232,30 @@
   get('retry').onclick = get('select-back').onclick = () => openGuide(finalGuidePage);
   get('back').onclick = get('practice-back').onclick = () => openGuide(guidePage - 1);
   get('reset').onclick = () => openGuide(guidePage);
-  get('start').onclick = () => guidePage === finalGuidePage ? chooseWeapon() : openGuide(guidePage + 1);
-  get('launch').onclick = () => newGame(false, starterChoices[selectedStarter].weapon);
+  get('start').onclick = () => {
+    if (guidePage !== finalGuidePage) openGuide(guidePage + 1);
+    else if (pausedRun) returnToPause();
+    else chooseWeapon();
+  };
+  get('launch').onclick = () => {
+    startAudio();
+    audio.beat = 0;
+    newGame(false, starterChoices[selectedStarter].weapon);
+  };
   get('pause').onclick = get('resume').onclick = togglePause;
+  get('pause-guide').onclick = () => {
+    pausedRun = game;
+    openGuide(0);
+  };
+  get('guide-exit').onclick = get('practice-exit').onclick = returnToPause;
+  get('pause-settings').onclick = () => showPausePage('settings', 'set-master');
+  get('settings-back').onclick = () => showPausePage('pause-menu', 'pause-settings');
+  get('pause-end').onclick = () => {
+    get('end-credit').textContent = `引き継ぎ通貨 ◇ ${game.credits.toLocaleString('ja-JP')}`;
+    showPausePage('end-confirm', 'end-cancel');
+  };
+  get('end-cancel').onclick = () => showPausePage('pause-menu', 'pause-end');
+  get('end-accept').onclick = () => finish(false, 'RUN ENDED');
   get('buy').onclick = purchase;
   get('next-phase').onclick = () => {
     game.phase += 1;
@@ -2133,6 +2323,10 @@
     };
   });
   window.addEventListener('keydown', (event) => {
+    if (pausedRun && !event.repeat && (event.code === 'Escape' || event.code === 'KeyP')) {
+      returnToPause();
+      return;
+    }
     if (screen !== 'play' || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
@@ -2177,6 +2371,7 @@
       const loop = ((now - starterPreviewStart) / 1000) % 4;
       for (const { weapon, context } of starterChoices) drawWeaponPreview(context, weapon, 1, loop);
     }
+    updateMusic();
     requestAnimationFrame(frame);
   }
 

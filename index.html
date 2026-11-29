@@ -78,6 +78,7 @@
   .battle-banner { position: absolute; inset: 50% 0 auto; transform: translateY(-50%); display: grid; justify-items: center; gap: 3px;
     padding: 19px; background: #0b1723cf; border-block: 1px solid #618d9f88; color: #e1f8f1; text-align: center; pointer-events: none; }
   .battle-banner strong { font: 600 45px ui-monospace, monospace; letter-spacing: .16em; }
+  .battle-banner.boss-defeated strong { font-size: clamp(16px, 4.5vw, 45px); }
   .battle-banner.danger { background: #28141bd9; border-color: #f7899688; color: #ffc6ce; }
   .battle-banner.danger .label { color: #f5a5af; }
   .transport-warning { position: absolute; inset: 12px 0 auto; justify-self: center; width: max-content; max-width: 100%; padding: 8px 20px;
@@ -997,7 +998,12 @@
   };
   const finishingDuration = 10;
   const bossIntro = { duration: 4, warning: 1, fillStart: 1.65, fillEnd: 3.55, pulseRate: 30, pulseCount: 57 };
-  const transitionDurations = { ready: 1.5, warning: bossIntro.duration, clear: 1.55, 'boss-defeat': 2.5, 'final-defeat': 4, 'game-over': 2.5 };
+  const bossDefeatDuration = 2.5;
+  const bossAftermath = {
+    collectAt: bossDefeatDuration + .3, collectedAt: bossDefeatDuration + 1.2,
+    fadeAt: bossDefeatDuration + 2, shopAt: bossDefeatDuration + 2.4,
+  };
+  const transitionDurations = { ready: 1.5, warning: bossIntro.duration, clear: 1.55, 'boss-defeat': bossAftermath.shopAt, 'final-defeat': 4, 'game-over': 2.5 };
   const bosses = [
     { kind: 'armor', name: '回転多層装甲', hp: 1050, radius: 54, color: '#f18b96', contact: 19 },
     { kind: 'fortress', name: '大型要塞', hp: 3000, radius: 54, color: '#fac081', contact: 24, turrets: 500 },
@@ -2915,7 +2921,7 @@
         for (const part of bossTurrets(enemy)) part.hp = 0;
         game.boss = activeBosses().at(-1) ?? null;
         const kind = enemy.kind === 'df' ? 'final-defeat' : 'boss-defeat';
-        const animation = { kind, time: 0, duration: transitionDurations[kind] };
+        const animation = { kind, time: 0, duration: kind === 'boss-defeat' ? bossDefeatDuration : transitionDurations[kind] };
         prepareBossDefeat(enemy, animation);
         game.debug.defeats.push(animation);
         dropCoins(enemy, economyTuning.bossDrops, 72);
@@ -3304,6 +3310,13 @@
     game.coins = [];
   }
 
+  function endRunCredits() {
+    if (game.transition?.kind !== 'boss-defeat') return game.credits;
+    const bonus = abilityEffect('credit');
+    const pending = game.coins.reduce((units, coin) => units + creditUnits(coin.value, bonus), game.creditRemainder);
+    return game.credits + Math.floor(pending / 10000);
+  }
+
   function renderResult() {
     const rows = game.loadout.filter(Boolean).sort((a, b) => b.damage - a.damage);
     const highest = rows[0]?.damage || 1;
@@ -3395,6 +3408,7 @@
     }
     updateDamageZones(dt);
     if (!game.transition) updateShots(dt);
+    if (game.transition?.kind === 'boss-defeat') return;
     updateCoins(dt);
     if (game.finishing !== null) {
       if (game.finishing >= finishingDuration) game.enemies = game.enemies.filter((enemy) => enemy.type === 'transport');
@@ -3473,6 +3487,21 @@
     }
   }
 
+  function updateBossAftermath(previous, time) {
+    if (time < bossAftermath.collectAt || previous >= bossAftermath.collectedAt) return;
+    const start = Math.max(previous, bossAftermath.collectAt);
+    const fraction = Math.min(1, (time - start) / (bossAftermath.collectedAt - start));
+    const player = game.player;
+    game.coins = game.coins.filter((coin) => {
+      coin.x += (player.x - coin.x) * fraction;
+      coin.y += (player.y - coin.y) * fraction;
+      if (distance(player, coin) >= economyTuning.pickupRadius) return true;
+      awardCredit(coin.value);
+      return false;
+    });
+    if (time >= bossAftermath.collectedAt) sound('clear');
+  }
+
   function updateTransition(dt) {
     const transition = game.transition;
     const previous = transition.time;
@@ -3494,7 +3523,10 @@
     } else if (kind === 'boss-defeat' || kind === 'final-defeat') {
       playBossDefeatEvents(transition);
     }
-    if (kind !== 'game-over') updateCoins(dt, kind === 'clear' || kind === 'boss-defeat' || kind === 'final-defeat');
+    if (kind === 'boss-defeat') {
+      updateVisuals(dt);
+      updateBossAftermath(previous, transition.time);
+    } else if (kind !== 'game-over') updateCoins(dt, kind === 'clear' || kind === 'final-defeat');
     else updateVisuals(dt);
     updateHud();
     if (transition.time < transition.duration) return;
@@ -3517,11 +3549,15 @@
       'game-over': ['', 'GAME OVER'],
     };
     if (kind === 'final-defeat' && game.transition.time >= shakeTuning.defeatTiming.df.core) labels[kind] = ['', 'GAME CLEAR'];
+    if (kind === 'boss-defeat' && game.transition.time >= bossDefeatDuration && game.transition.time < bossAftermath.fadeAt) {
+      labels[kind] = ['', 'BOSS DEFEATED'];
+    }
     const banner = get('battle-banner');
     banner.hidden = screen === 'shop' || !(kind in labels) || (kind === 'warning' && game.transition.time >= bossIntro.warning) ||
       (kind === 'game-over' && game.transition.time < 1.5);
     if (banner.hidden) return;
     banner.classList.toggle('danger', kind === 'warning' || kind === 'game-over');
+    banner.classList.toggle('boss-defeated', kind === 'boss-defeat');
     const [detail, title] = labels[kind];
     get('banner-detail').textContent = detail;
     get('banner-title').textContent = title;
@@ -5071,6 +5107,11 @@
         `rgba(180, 247, 224, ${(game.transition.duration - game.transition.time) * (settings.reduced ? .08 : .29)})`;
       ctx.fillRect(0, 0, width, height);
     }
+    if (transition === 'boss-defeat' && game.transition.time >= bossAftermath.fadeAt) {
+      const opacity = clamp((game.transition.time - bossAftermath.fadeAt) / (bossAftermath.shopAt - bossAftermath.fadeAt), 0, 1);
+      ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     ctx.font = '14px monospace';
     ctx.fillStyle = '#92aab1';
@@ -5515,11 +5556,14 @@
   get('pause-settings').onclick = () => showPausePage('settings', 'set-master');
   get('settings-back').onclick = () => showPausePage('pause-menu', 'pause-settings');
   get('pause-end').onclick = () => {
-    get('end-credit').textContent = `引き継ぎ通貨 ◇ ${game.credits.toLocaleString('ja-JP')}`;
+    get('end-credit').textContent = `引き継ぎ通貨 ◇ ${endRunCredits().toLocaleString('ja-JP')}`;
     showPausePage('end-confirm', 'end-cancel');
   };
   get('end-cancel').onclick = () => showPausePage('pause-menu', 'pause-end');
-  get('end-accept').onclick = () => finish(false, 'RUN ENDED');
+  get('end-accept').onclick = () => {
+    if (game.transition?.kind === 'boss-defeat') settleCoins();
+    finish(false, 'RUN ENDED');
+  };
   get('buy').onclick = purchase;
   get('next-phase').onclick = () => {
     game.phase += 1;

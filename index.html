@@ -613,9 +613,11 @@
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   // 戦闘・経済の調整値。変更時は docs/balance_design.md と照合する。
-  const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 3, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
-  const specialTuning = { maxSp: 100, grazeSp: 1, healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10 };
-  const practiceTuning = { shotSpeed: 275, shotDamage: 12, skill: { initialSp: 10, count: 3, spacing: 12, interval: 1.55 } };
+  const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 2.7, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
+  const specialTuning = {
+    maxSp: 100, dodgeSp: [[20, 2], [15, 1.5], [0, 1]], healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10,
+  };
+  const practiceTuning = { shotSpeed: 275, shotDamage: 12, grazeSp: 1, skill: { initialSp: 10, count: 3, spacing: 12, interval: 1.55 } };
   const shakeTuning = {
     levels: { off: 0, weak: .5, standard: 1, strong: 1.5 },
     caps: { combat: 12, defeat: 24 },
@@ -894,7 +896,7 @@
     { title: '回避', keys: 'SPACE', action: '回避して敵弾をすり抜ける',
       paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
     { title: 'SPと特殊スキル', keys: 'SHIFT / ENTER', action: 'スキルを選択 / 発動',
-      paragraphs: ['回避中に敵弾や敵などの判定をすり抜けると、対象ごとにSPを1獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '左から衝撃波、HP回復、CT加速です。'] },
+      paragraphs: ['この練習では回避した敵弾1個につき1 SPを獲得します。本編では攻撃のダメージに応じてSPを獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '左から衝撃波、HP回復、CT加速です。'] },
     { title: '通貨とショップ',
       paragraphs: ['敵が落とした通貨は、近づくと回収できます。通常戦の終了時には、画面内の残りも自動回収します。', '商品を選んでBUYで購入します。REROLLは未購入の商品を再抽選します。', '常設のHP・DMG・DODGE・SUBは、同じショップで繰り返し購入できます。'] },
     { title: 'ゲームの進行',
@@ -976,6 +978,8 @@
     { id: 'immunity', name: '無敵延長', text: '被弾後の無敵時間', max: 3, price: 8, step: 0.1 },
     { id: 'autoSp', name: 'SP自動獲得', text: 'SP獲得間隔', max: 3, price: 10, step: -1,
       detail: [['効果', `戦闘中、一定時間ごとに${abilityTuning.autoSpAmount} SPを得る`]] },
+    { id: 'dodgeSp', name: '回避SP増加', text: '能動回避の獲得SP倍率', max: 3, price: 13, step: 18,
+      detail: [['対象', '能動回避によるSP獲得']] },
     { id: 'refrain', name: 'REFRAIN', text: `強化攻撃を${abilityTuning.refrainDelay}秒後に再発動`, max: 1, price: 25,
       detail: [['発動率', `強化攻撃1回につき${abilityTuning.refrainChance * 100}%`], ['連鎖', '再発動した強化攻撃も抽選対象']] },
     { id: 'resonance', name: '共鳴', text: '他武器のCT蓄積率', max: 3, price: 13, step: 4,
@@ -1998,9 +2002,20 @@
 
   function gainSp(amount) {
     const gained = Math.min(amount, specialTuning.maxSp - game.sp);
-    game.sp += gained;
-    game.spEarned += gained;
+    game.sp = roundSp(game.sp + gained);
+    game.spEarned = roundSp(game.spEarned + gained);
     if (gained > 0) game.feedback.sp = feedbackTuning.sp;
+  }
+
+  function roundSp(amount) {
+    // 半ポイント単位の基礎SPと整数%の倍率で生じる小数第2位までを保持する。
+    return Math.round(amount * 100) / 100;
+  }
+
+  function dodgeSp(damage, bonusPercent) {
+    if (damage <= 0) return 0;
+    const [, base] = specialTuning.dodgeSp.find(([minimum]) => damage >= minimum);
+    return base * (100 + bonusPercent) / 100;
   }
 
   function skillReady(index) {
@@ -2011,7 +2026,7 @@
     if (!skillReady(i)) return;
     const { id, cost } = skills[i];
     sound(id);
-    if (!game.debug?.spFull) game.sp -= cost;
+    if (!game.debug?.spFull) game.sp = roundSp(game.sp - cost);
     game.skillUses[i] += 1;
     if (id === 'heal') {
       healPlayer(maxHp() * specialTuning.healFraction);
@@ -2191,7 +2206,7 @@
     burst(p.x, p.y, '#80edd3', 12);
   }
 
-  function avoidHit(target) {
+  function avoidHit(target, damage) {
     const player = game.player;
     if (player.dodge <= 0) return false;
     player.grazedTargets ??= new Set();
@@ -2203,12 +2218,12 @@
       player.grazeSoundPlayed = true;
       sound('graze');
     }
-    gainSp(specialTuning.grazeSp);
+    gainSp(game.practice ? practiceTuning.grazeSp : dodgeSp(damage, abilityEffect('dodgeSp')));
     return true;
   }
 
   function contactPlayer(target, damage) {
-    if (!avoidHit(target)) damagePlayer(damage, game.player.x - target.x, game.player.y - target.y);
+    if (!avoidHit(target, damage)) damagePlayer(damage, game.player.x - target.x, game.player.y - target.y);
   }
 
   function dodgeRollCount(level) {
@@ -2330,7 +2345,7 @@
         }
       }
       if (distance(game.player, hazard) >= tuning.hazardRadius) continue;
-      if (!avoidHit(hazard) && damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
+      if (!avoidHit(hazard, hazard.damage) && damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
         hazard.spent = true;
       }
     }
@@ -2635,7 +2650,7 @@
       }
       const { origin, x, y } = shape;
       if (segmentDistanceSquared(player, origin.x, origin.y, x, y) < (beam.width / 2 + tuning.hazardRadius) ** 2) {
-        if (!avoidHit(beam)) damagePlayer(beam.damage, x - origin.x, y - origin.y);
+        if (!avoidHit(beam, beam.damage)) damagePlayer(beam.damage, x - origin.x, y - origin.y);
       }
     }
   }
@@ -3279,7 +3294,9 @@
       return item;
     }));
     const totals = { ...game.stats, kills: game.kills, grazes: game.grazes, sp: game.spEarned };
-    for (const [id, count] of Object.entries(totals)) get(`result-${id}`).textContent = Math.round(count).toLocaleString('ja-JP');
+    for (const [id, count] of Object.entries(totals)) {
+      get(`result-${id}`).textContent = (id === 'sp' ? count : Math.round(count)).toLocaleString('ja-JP');
+    }
   }
 
   function update(dt) {
@@ -3646,7 +3663,7 @@
     const values = {
       hp: [maxHp() - level * item.step, ''], damage: [0, '%'], dodge: [1, '回分'], sub: [0, '枠'],
       maxHp: [maxHp() - level * item.step, ''], dash: [100, '%'], subPower: [weaponTuning.subPower * 100, '%'],
-      subCt: [100, '%'], standbyCt: [100, '%'], dodgeCt: [100, '%'], credit: [100, '%'],
+      subCt: [100, '%'], standbyCt: [100, '%'], dodgeCt: [100, '%'], dodgeSp: [100, '%'], credit: [100, '%'],
       dodgeTime: [tuning.dodgeTime, '秒'], immunity: [tuning.hitImmunity, '秒'],
       resonance: [0, '%'],
       ecstasy: [0, '%'], zanshin: [0, '%'], rage: [0, '%'],
@@ -3871,6 +3888,15 @@
         previewBar(target, 12, 50, 126, gained / specialTuning.maxSp, '#b397ff');
         demoLabel(target, `SP ${gained}`, 12, 44, 12, '#c7b4ff');
         demoLabel(target, level ? `${interval}秒ごとに +${abilityTuning.autoSpAmount} SP` : '自動獲得なし', 12, 92, 13);
+        break;
+      }
+      case 'dodgeSp': {
+        const gained = dodgeSp(20, increase);
+        const pulse = .55 + .45 * Math.sin(seconds * Math.PI);
+        target.globalAlpha = pulse;
+        demoLabel(target, `+${formatValue(gained, ' SP')}`, 12, 62, 20, '#c7b4ff');
+        target.globalAlpha = 1;
+        demoLabel(target, '20ダメージを回避', 12, 92, 12);
         break;
       }
       case 'dash':
@@ -5599,7 +5625,7 @@
       { keys: '武器枠', action: '武器を切り替えて状態を確認', paragraphs: lesson.paragraphs },
       { keys: '武器枠', action: 'CTが満タンの武器をタッチ', paragraphs: lesson.paragraphs },
       { keys: '回避', action: '回避を発動', paragraphs: ['回避ボタンをタッチすると、自機が回転して短時間無敵になります。', '左上のリングが満タンになると再び回避できます。敵弾をすり抜けるとSPを獲得します。'] },
-      { keys: 'SPボタン', action: '特殊スキルを発動', paragraphs: ['回避中に敵弾や敵などの判定をすり抜けると、対象ごとにSPを1獲得します。', '衝撃波・HP回復・CT加速のアイコンに触れると、必要なSPがある場合に直接発動します。'] },
+      { keys: 'SPボタン', action: '特殊スキルを発動', paragraphs: [lesson.paragraphs[0], '衝撃波・HP回復・CT加速のアイコンに触れると、必要なSPがある場合に直接発動します。'] },
     ][guidePage];
     const copy = mobileDisplay() && touch ? touch : lesson;
     renderParagraphs(get('practice-text'), copy.paragraphs);

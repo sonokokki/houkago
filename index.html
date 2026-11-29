@@ -367,7 +367,7 @@
   }
   :root[data-display="mobile"] #play.mobile-battle[data-view="play"] #touch-zone {
     position: fixed; inset: var(--phone-top) auto var(--phone-bottom) var(--phone-left);
-    z-index: 1; width: 15cqw;
+    z-index: 1; width: calc((100% - var(--phone-left) - var(--phone-right)) / 2);
     --fixed-stick-x: var(--combat-stick-center);
     --fixed-stick-y: calc(100% - var(--combat-stick-center));
   }

@@ -130,6 +130,20 @@
   .offer { min-height: 64px; padding: 6px; text-align: left; font-size: 12px; }
   .offer small { display: block; color: var(--muted); margin-top: 5px; }
   .offer .ability-level { margin: 0 0 4px; }
+  /* カテゴリ帯はカードの既存余白とLv表示の行に収める。 */
+  #stock .offer:has(.offer-category) { display: flex; flex-direction: column; align-items: stretch; padding-block: 1px; }
+  #stock .offer:has(.offer-category) > small { margin-top: 1px; }
+  .offer-category {
+    display: flex; align-items: center; justify-content: space-between; gap: 2px;
+    height: 12px; flex: none; padding-inline: 3px; border-radius: 2px; margin-bottom: 2px;
+    font: 600 9px/1 ui-monospace, monospace;
+  }
+  .offer-category[data-category="weapon"] { color: #ffc28a; background: rgb(255 153 73 / 16%); }
+  .offer-category[data-category="ability"] { color: #ddc5ff; background: rgb(176 133 247 / 18%); }
+  .offer-category[data-category="consumable"] { color: #a4f1d3; background: rgb(112 218 179 / 16%); }
+  .offer-category .ability-level { margin: 0; }
+  #stock .offer:has([data-category="ability"]) { padding-block-end: 11px; }
+  #stock .offer:has([data-category="ability"]) > small { margin-top: 5px; }
   .offer[aria-pressed="true"] { border-color: var(--mint); background: #1d3738; }
   button:disabled { opacity: .5; cursor: default; }
   .offer .short-credit, button.short-credit { color: #ff9da8; opacity: 1; }
@@ -376,6 +390,14 @@
   :root[data-display="mobile"] .shop > div:first-of-type { overflow: auto; }
   :root[data-display="mobile"] .stock, :root[data-display="mobile"] .upgrades { gap: 3px; margin: 3px 0; }
   :root[data-display="mobile"] .offer { min-height: 34px; padding: 3px; font-size: 10px; }
+  :root[data-display="mobile"] .offer-category {
+    height: 8px; margin: 0 -2px 1px; padding-inline: 1px; gap: 1px; font-size: clamp(6px, 1.4cqw, 8px);
+  }
+  :root[data-display="mobile"] .offer-category .ability-level { font-size: inherit; line-height: 1; }
+  :root[data-display="mobile"] #stock .offer:has(.offer-category) > small { margin-top: 0; }
+  :root[data-display="mobile"] #stock .offer:has([data-category="ability"]) { padding-block-end: 5px; }
+  :root[data-display="mobile"] #stock .offer:has([data-category="ability"]) .offer-category { margin-bottom: 6px; }
+  :root[data-display="mobile"] #stock .offer:has([data-category="ability"]) > small { margin-top: 5px; }
   :root[data-display="mobile"] .offer .weapon-icon { width: 15px; height: 15px; }
   :root[data-display="mobile"] .preview { min-height: 0; grid-template-rows: 34px auto minmax(0,1fr) 26px; gap: 3px; padding: 4px; }
   :root[data-display="mobile"] .preview h2 { font-size: 12px; margin: 0; }
@@ -3489,6 +3511,7 @@
 
   // ショップの抽選・表示・購入
   const stockTypes = ['weapon', 'weapon', 'ability', 'ability', null, null];
+  const stockCategoryLabels = { weapon: 'WEAPON', ability: 'ABILITY', consumable: 'ITEM' };
 
   function ownedWeapon(id) {
     return game.loadout.find((weapon) => weapon?.spec.id === id);
@@ -3555,12 +3578,20 @@
     button.type = 'button';
     button.className = 'offer';
     button.disabled = disabled;
+    let category;
+    if (selection.type === 'stock' && item) {
+      category = document.createElement('span');
+      category.className = 'offer-category';
+      category.dataset.category = item.type;
+      category.textContent = stockCategoryLabels[item.type];
+      button.append(category);
+    }
     const title = document.createElement('span');
     title.className = 'offer-title';
     if (item?.type === 'ability') {
       const level = itemLevel(item) + Number(!disabled);
       const [label, name] = abilityLabel(item, level);
-      button.append(label);
+      (category ?? button).append(label);
       title.append(name);
     } else {
       if (item?.type === 'weapon') title.append(weaponIcon(item.id));

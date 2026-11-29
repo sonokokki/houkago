@@ -120,8 +120,19 @@
   .shop { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; padding: 18px; align-self: stretch; }
   .field:has(.shop:not([hidden])) { align-content: stretch; }
   .shop header, .shop footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .shop footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .shop-next { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .shop-next strong { border: 1px solid #a75663; background: #38202a; color: #ffb3bf; padding: 3px 6px; font: 12px ui-monospace, monospace; }
+  .shop-progress { width: min(100%, 244px); justify-self: center; text-align: center; }
+  .shop-progress ol { position: relative; display: grid; grid-template-columns: repeat(var(--phase-count), minmax(0, 1fr));
+    align-items: center; min-height: 16px; list-style: none; margin: 0; padding: 0; }
+  .shop-progress ol::before { content: ''; position: absolute; inset-inline: calc(50% / var(--phase-count)); height: 1px; background: #52677a; }
+  .shop-progress li { --marker-size: 8px; --marker-color: #8499a8; position: relative; justify-self: center;
+    width: min(var(--marker-size), 82%); aspect-ratio: 1; border: 1px solid var(--marker-color); border-radius: 50%; background: #101920; }
+  .shop-progress li.boss { --marker-size: 12px; }
+  .shop-progress li.cleared { background: var(--marker-color); }
+  .shop-progress li[aria-current="step"] { --marker-color: #b9ecff; outline: 1px solid var(--marker-color); outline-offset: 1px; }
+  .shop-progress li.boss[aria-current="step"] { --marker-color: #ff8799; }
   #reroll { margin: 0 0 14px; font-size: 12px; }
   .shop h1 { margin: 0; }
   .shop h2 { margin: 6px 0; font-size: 18px; }
@@ -404,6 +415,14 @@
   :root[data-display="mobile"] #play[data-view="shop"] #play-aside { padding: 6px; overflow: auto; }
   :root[data-display="mobile"] #play[data-view="shop"] .weapon-slot { touch-action: none; user-select: none; }
   :root[data-display="mobile"] .shop { grid-template-rows: auto minmax(0, 1fr) auto; gap: 5px; padding: 6px; }
+  :root[data-display="mobile"] .shop footer { gap: 5px; }
+  :root[data-display="mobile"] .shop-next { gap: 4px; }
+  :root[data-display="mobile"] .shop-next :is(.label, strong) { font-size: 10px; }
+  :root[data-display="mobile"] .shop-next strong { padding: 2px 4px; }
+  :root[data-display="mobile"] #next-phase { padding-inline: 8px; font-size: 12px; white-space: nowrap; }
+  :root[data-display="mobile"] .shop-progress .label { font-size: 10px; }
+  :root[data-display="mobile"] .shop-progress li { --marker-size: 5px; }
+  :root[data-display="mobile"] .shop-progress li.boss { --marker-size: 8px; }
   :root[data-display="mobile"] .shop > div:first-of-type { overflow: auto; }
   :root[data-display="mobile"] .stock, :root[data-display="mobile"] .upgrades { gap: 3px; margin: 3px 0; }
   :root[data-display="mobile"] .offer { min-height: 34px; padding: 3px; font-size: 10px; }
@@ -422,7 +441,7 @@
   :root[data-display="mobile"] .detail-rows > div { padding: 3px 0; }
   :root[data-display="mobile"] .preview .detail-rows > div { grid-template-columns: minmax(0, 1fr); }
   :root[data-display="mobile"] .detail-rows :is(dt, dd) { font-size: 10px; }
-  :root[data-display="mobile"] #shop-status { min-block-size: 1lh; font-size: 10px; }
+  :root[data-display="mobile"] #shop-status { min-block-size: 1lh; margin-block: 3px 0; font-size: 10px; }
   :root[data-display="mobile"] .panel { padding: 8px; }
   :root[data-display="mobile"] .choices { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; margin: 8px 0; }
   :root[data-display="mobile"] .choice { min-height: 0; }
@@ -532,7 +551,11 @@
             </div>
             <div class="preview-action"><button type="button" class="primary" id="buy" hidden></button></div>
           </div>
-          <footer><div><div class="shop-next"><span class="label" id="next-phase-label"></span><strong id="next-boss" hidden>BOSS</strong></div><p id="shop-status" role="status"></p></div><button type="button" class="primary" id="next-phase">NEXT PHASE →</button></footer>
+          <footer>
+            <div><div class="shop-next"><span class="label" id="next-phase-label"></span><strong id="next-boss" hidden>BOSS</strong></div><p id="shop-status" role="status"></p></div>
+            <div class="shop-progress"><span class="label" id="shop-progress-label">PROGRESS</span><ol id="shop-progress" role="list" aria-labelledby="shop-progress-label"></ol></div>
+            <button type="button" class="primary" id="next-phase">NEXT PHASE →</button>
+          </footer>
         </section>
       </div>
       <aside id="play-aside">
@@ -3631,8 +3654,25 @@
     const nextPhase = game.phase + 1;
     get('next-phase-label').textContent = `NEXT / PHASE ${String(nextPhase).padStart(2, '0')}`;
     get('next-boss').hidden = nextPhase % phasesPerSector !== 0;
+    renderShopProgress(nextPhase);
     show('shop', 'next-phase');
     renderShop();
+  }
+
+  function renderShopProgress(nextPhase) {
+    const progress = get('shop-progress');
+    progress.style.setProperty('--phase-count', finalPhase);
+    progress.replaceChildren(...Array.from({ length: finalPhase }, (_, index) => {
+      const phase = index + 1;
+      const boss = phase % phasesPerSector === 0;
+      const marker = document.createElement('li');
+      const status = phase < nextPhase ? 'クリア済み' : phase === nextPhase ? '次のフェイズ' : '未到達';
+      marker.classList.toggle('boss', boss);
+      marker.classList.toggle('cleared', phase < nextPhase);
+      if (phase === nextPhase) marker.setAttribute('aria-current', 'step');
+      marker.setAttribute('aria-label', `フェイズ ${phase} ${boss ? 'ボス戦' : '通常戦'} ${status}`);
+      return marker;
+    }));
   }
 
   function shopChoice(item, tag, disabled, selection, shortCredit = false) {

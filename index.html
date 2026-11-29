@@ -679,6 +679,9 @@
   const screens = ['play', 'select', 'result'];
   const keys = new Set();
   const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  const dodgeKeys = ['Space', 'KeyH'];
+  const skillSelectKeys = ['ShiftLeft', 'ShiftRight', 'KeyY'];
+  const heldActionKeys = new Set();
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const random = (min, max) => min + Math.random() * (max - min);
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -964,9 +967,9 @@
       paragraphs: ['MAINは通常攻撃と強化攻撃を行います。SUBは通常攻撃のみで、初期威力はメインの50%です。STANDBYは攻撃しません。', 'CTはどの状態でも溜まります。SUBには直近に使った武器が入り、サブ枠はショップで解放できます。'] },
     { title: '強化攻撃', keys: 'J / K / L', action: 'CTが満タンの武器を選ぶ',
       paragraphs: ['武器ごとにCTがあり、MAINのCTが満タンになると自動で強化攻撃が出ます。', 'CTが満タンの武器へ切り替えても即座に発動します。準備済みの拡散砲と誘導弾に順番に切り替えてみましょう。'] },
-    { title: '回避', keys: 'SPACE', action: '回避して敵弾をすり抜ける',
+    { title: '回避', keys: 'SPACE / H', action: '回避して敵弾をすり抜ける',
       paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
-    { title: 'SPと特殊スキル', keys: 'SHIFT / ENTER', action: 'スキルを選択 / 発動',
+    { title: 'SPと特殊スキル', keys: 'SHIFT または Y / ENTER', action: 'スキルを選択 / 発動',
       paragraphs: ['この練習では回避した敵弾1個につき1 SPを獲得します。本編では攻撃のダメージに応じてSPを獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '左から衝撃波、HP回復、CT加速です。'] },
     { title: '通貨とショップ',
       paragraphs: ['敵が落とした通貨は、近づくと回収できます。通常戦の終了時には、画面内の残りも自動回収します。', '商品を選んでBUYで購入します。REROLLは未購入の商品を再抽選します。', '常設のHP・DMG・DODGE・SUBは、同じショップで繰り返し購入できます。'] },
@@ -5678,25 +5681,33 @@
     }
     if (screen !== 'play' || game.debug?.dead || guideSuspended || (mobileDisplay() && portraitMedia.matches) || event.altKey || event.ctrlKey || event.metaKey) return;
     if (game.debug && event.target.closest?.('#debug-panel :is(input,select)')) return;
+    const dodgeInput = dodgeKeys.includes(event.code);
+    const selectInput = skillSelectKeys.includes(event.code);
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) togglePause();
-    } else if (!game.paused && !game.transition && ['ShiftLeft', 'ShiftRight', 'Enter'].includes(event.code)) {
-      if ((game.practice && game.lesson !== lessonPage.skill) || (event.code === 'Enter' && document.activeElement.tagName === 'BUTTON')) return;
+    } else if (dodgeInput || selectInput) {
+      const aliases = dodgeInput ? dodgeKeys : skillSelectKeys;
+      const firstPress = !event.repeat && !aliases.some((code) => heldActionKeys.has(code));
+      heldActionKeys.add(event.code);
+      const allowedLesson = !game.practice || (dodgeInput ? game.lesson >= lessonPage.dodge : game.lesson === lessonPage.skill);
+      if (game.paused || (selectInput && game.transition) || (selectInput && !allowedLesson) ||
+        (event.code === 'Space' && document.activeElement.tagName === 'BUTTON')) return;
       event.preventDefault();
-      if (event.repeat) return;
-      if (event.code === 'Enter') useSkill();
+      if (!firstPress || game.transition || !allowedLesson) return;
+      if (dodgeInput) dodge();
       else {
         game.skill = (game.skill + 1) % skills.length;
         updateHud();
       }
+    } else if (!game.paused && !game.transition && event.code === 'Enter') {
+      if ((game.practice && game.lesson !== lessonPage.skill) || document.activeElement.tagName === 'BUTTON') return;
+      event.preventDefault();
+      if (!event.repeat) useSkill();
     } else if (!game.paused && !game.transition && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
       if (!event.repeat && (!game.practice || weaponPractice(game.lesson))) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
-    } else if (!game.paused && (moveKeys.includes(event.code) || event.code === 'Space')) {
-      if (event.code === 'Space' && document.activeElement.tagName === 'BUTTON') return;
+    } else if (!game.paused && moveKeys.includes(event.code)) {
       event.preventDefault();
-      if (event.code === 'Space') {
-        if (!event.repeat && !game.transition && (!game.practice || game.lesson >= lessonPage.dodge)) dodge();
-      } else keys.add(event.code);
+      keys.add(event.code);
     }
   });
   document.addEventListener('click', (event) => {
@@ -5704,9 +5715,13 @@
     if (control && !control.disabled && !['buy', 'reroll'].includes(control.id)) sound('ui');
   });
 
-  window.addEventListener('keyup', (event) => keys.delete(event.code));
+  window.addEventListener('keyup', (event) => {
+    keys.delete(event.code);
+    heldActionKeys.delete(event.code);
+  });
   window.addEventListener('blur', () => {
     keys.clear();
+    heldActionKeys.clear();
     releaseTouchInput();
     if (mobileDisplay()) {
       suspendMobileActivity();

@@ -256,10 +256,11 @@
   #touch-zone, #touch-dodge, #guide-resume-sheet, #orientation-notice, #mobile-buffs, #pause-abilities,
   #mobile-field-label, #guide-weapon-controls, #mobile-skill-controls:empty { display: none; }
   :root[data-display="mobile"] {
-    --phone-top: calc(env(safe-area-inset-top, 0px) + 6px);
-    --phone-right: calc(env(safe-area-inset-right, 0px) + 6px);
-    --phone-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
-    --phone-left: calc(env(safe-area-inset-left, 0px) + 6px);
+    --phone-gutter: 6px;
+    --phone-top: calc(env(safe-area-inset-top, 0px) + var(--phone-gutter));
+    --phone-right: calc(env(safe-area-inset-right, 0px) + var(--phone-gutter));
+    --phone-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--phone-gutter));
+    --phone-left: calc(env(safe-area-inset-left, 0px) + var(--phone-gutter));
     --phone-height: calc(100dvh - var(--phone-top) - var(--phone-bottom));
     --mobile-move-width: 15%;
   }
@@ -274,6 +275,11 @@
   :root[data-display="mobile"] #play { position: relative; container-type: inline-size; --guide-columns: minmax(0, 3fr) minmax(0, 2fr); }
   :root[data-display="mobile"] .guide-layout { --guide-stick-gutter: clamp(20px, 6cqw, 48px); padding-inline-start: var(--guide-stick-gutter); }
   :root[data-display="mobile"] #play-layout:not(.guide-layout) #field { height: auto; }
+  :root[data-display="mobile"] .mobile-battle {
+    --combat-unit: min(100cqw / 440, var(--phone-height) / 200);
+    --combat-edge-offset: calc(22 * var(--combat-unit) - var(--phone-gutter));
+    --combat-stick-center: calc(48px + var(--combat-edge-offset));
+  }
   :root[data-display="mobile"] .mobile-battle .layout { grid-template-columns: var(--mobile-move-width) minmax(0, 1fr); }
   :root[data-display="mobile"] .mobile-battle .field {
     grid-column: 2; width: min(100%, calc((var(--phone-height) - 2px) * 16 / 9));
@@ -289,13 +295,16 @@
     display: block; position: absolute; top: 10px; right: 6px; width: min(42%, 140px); z-index: 2;
   }
   :root[data-display="mobile"] .mobile-battle .top {
-    position: absolute; z-index: 2; inset: 0 0 auto var(--mobile-move-width); min-height: 30px; border: 0; padding: 8px 8px 0; pointer-events: none;
-    justify-content: flex-start;
+    position: fixed; z-index: 4;
+    inset: var(--phone-top) var(--phone-right) auto calc(var(--phone-left) + 15cqw);
+    min-height: 30px; border: 0; padding: 0; gap: 6px; pointer-events: none;
   }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #mode { display: none; }
-  :root[data-display="mobile"] .mobile-battle #play-tools {
-    position: fixed; top: var(--phone-top); right: var(--phone-right); pointer-events: auto;
-  }
+  :root[data-display="mobile"] .mobile-battle #play-tools { flex: none; margin-inline-start: auto; pointer-events: auto; }
+  :root[data-display="mobile"] .mobile-battle .play-vitals { display: flex; align-items: center; gap: clamp(4px, 1.3cqw, 12px); min-width: 0; }
+  :root[data-display="mobile"] .mobile-battle .play-vitals :is(.health, .special-hud) { gap: clamp(3px, 1cqw, 8px); min-width: 0; }
+  :root[data-display="mobile"] .mobile-battle .play-vitals .bar { min-width: 8px; }
+  :root[data-display="mobile"] .mobile-battle #dodge { flex: none; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #play-tools:empty { display: none; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .special-hud { margin-left: 0; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) .health .bar { width: clamp(46px, 14vw, 110px); }
@@ -304,15 +313,18 @@
     pointer-events: auto; display: flex; justify-content: flex-end; gap: 4px;
   }
   :root[data-display="mobile"] .mobile-battle #play-aside {
-    position: fixed; right: var(--phone-right); bottom: var(--phone-bottom);
+    position: fixed; right: calc(var(--phone-right) + var(--combat-edge-offset));
+    bottom: calc(var(--phone-bottom) + var(--combat-edge-offset));
     width: clamp(120px, 24%, 168px); z-index: 3; pointer-events: none;
     background: none; border: 0; padding: 0;
   }
   :root[data-display="mobile"] .mobile-battle #battle-credit {
-    position: fixed; top: calc(var(--phone-top) + 2px); right: calc(var(--phone-right) + 94px); text-align: right;
+    white-space: nowrap; text-align: right;
   }
+  :root[data-display="mobile"] .mobile-battle:has(#paused:not([hidden])) #battle-credit { visibility: hidden; }
   :root[data-display="mobile"] #play[data-view="play"]:not(:has(> .guide-layout)) #battle-credit > .label { display: none; }
   :root[data-display="mobile"] .mobile-battle #weapon-hud { position: relative; margin-top: 3px; }
+  :root[data-display="mobile"] .mobile-battle #weapon-hud > .label { display: none; }
   :root[data-display="mobile"] .mobile-battle #weapon-name {
     position: absolute; right: calc(100% + 7px); bottom: 0; width: max-content; max-width: 24cqw; margin: 0; background: #0b131caf;
   }
@@ -342,17 +354,20 @@
     display: block; position: absolute; inset: 0 50% 0 0; touch-action: none; user-select: none;
   }
   :root[data-display="mobile"] #play.mobile-battle[data-view="play"] #touch-zone {
-    position: fixed; inset: var(--phone-top) auto var(--phone-bottom) var(--phone-left); z-index: 1; width: 15cqw;
+    position: fixed; inset: var(--phone-top) auto var(--phone-bottom) var(--phone-left);
+    z-index: 1; width: 15cqw;
+    --fixed-stick-x: var(--combat-stick-center);
+    --fixed-stick-y: calc(100% - var(--combat-stick-center));
   }
+  :root[data-display="mobile"] .mobile-battle #touch-zone:not([data-floating]) .touch-stick { pointer-events: auto; touch-action: none; }
   :root[data-display="mobile"] #play[data-view="play"] .guide-layout #touch-zone {
     inset-inline-start: calc(-1 * var(--guide-stick-gutter));
     --fixed-stick-x: calc(var(--guide-stick-gutter) + .91cqw);
     --fixed-stick-y: 77.39%;
   }
-  .touch-stick { position: absolute; left: var(--stick-x, 52px); top: var(--stick-y, calc(100% - 52px));
+  .touch-stick { position: absolute; left: var(--stick-x, var(--fixed-stick-x, 52px)); top: var(--stick-y, var(--fixed-stick-y, calc(100% - 52px)));
     pointer-events: none; width: 96px; height: 96px; transform: translate(-50%, -50%); border: 1px solid #71899f; border-radius: 50%;
     background: rgb(32 49 68 / 70%); display: grid; place-items: center; }
-  .guide-layout .touch-stick { left: var(--stick-x, var(--fixed-stick-x)); top: var(--stick-y, var(--fixed-stick-y)); }
   .touch-stick i { width: 32px; height: 32px; border-radius: 50%; background: #526b80; transform: translate(var(--axis-x, 0px), var(--axis-y, 0px)); }
   #touch-zone[data-floating]:not([data-active]) .touch-stick { opacity: .45; }
   :root[data-display="mobile"] #play[data-view="play"] #touch-dodge {
@@ -361,6 +376,7 @@
   }
   :root[data-display="mobile"] .mobile-battle #weapon-hud #touch-dodge { width: 100%; max-height: calc(var(--phone-height) * .25); }
   :root[data-display="mobile"] #weapon-hud:has(#touch-dodge:not([hidden])) #slots { margin-block-end: 1.14cqw; }
+  :root[data-display="mobile"] .mobile-battle #weapon-hud:has(#touch-dodge:not([hidden])) #slots { margin-block-end: calc(8 * var(--combat-unit)); }
   :root[data-display="mobile"] #weapon-hud #touch-dodge { margin-inline-start: auto; }
   :root[data-display="mobile"] .guide-layout #touch-dodge { position: absolute; right: 7px; bottom: 8px; z-index: 2; }
   :root[data-display="mobile"] #touch-dodge[aria-disabled="true"] { opacity: .58; }
@@ -5685,6 +5701,10 @@
     const active = mobileCombat();
     const mobileBattle = mobile && screen === 'play' && !game.practice && !game.debug;
     get('play').classList.toggle('mobile-battle', mobileBattle);
+    const credit = get('battle-credit');
+    const playTools = get('play-tools');
+    if (mobileBattle && credit.parentElement !== playTools) playTools.prepend(credit);
+    else if (!mobileBattle && credit.parentElement === playTools) get('mobile-skill-controls').before(credit);
     const skillControls = get('skill-icons');
     const skillsHost = get(mobileBattle ? 'mobile-skill-controls' : 'special-hud');
     if (skillControls.parentElement !== skillsHost) skillsHost.append(skillControls);
@@ -5854,13 +5874,22 @@
     const bounds = touchZone.getBoundingClientRect();
     const floating = settings.stick === 'floating';
     const stick = touchZone.firstElementChild.getBoundingClientRect();
-    const x = floating ? event.clientX : stick.left + stick.width / 2;
-    const y = floating ? event.clientY : stick.top + stick.height / 2;
-    if (!floating && Math.hypot(event.clientX - x, event.clientY - y) > touchTuning.radius) return;
+    const fixedX = stick.left + stick.width / 2;
+    const fixedY = stick.top + stick.height / 2;
+    const regularBattle = !game.practice && !game.debug;
+    const insideStrip = event.clientX >= bounds.left && event.clientX <= bounds.right &&
+      event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+    const insideStick = Math.hypot(event.clientX - fixedX, event.clientY - fixedY) <= touchTuning.radius;
+    const canStart = floating ? insideStrip : insideStick || (regularBattle && insideStrip);
+    if (!canStart) return;
+    const x = floating ? event.clientX : fixedX;
+    const y = floating ? event.clientY : fixedY;
     touchMove = { id: event.pointerId, x, y, dx: 0, dy: 0 };
     touchZone.dataset.active = '';
-    touchZone.style.setProperty('--stick-x', x - bounds.left + 'px');
-    touchZone.style.setProperty('--stick-y', y - bounds.top + 'px');
+    const centerX = floating && regularBattle ? Math.max(x, fixedX) : x;
+    const centerY = floating && regularBattle ? Math.min(y, fixedY) : y;
+    touchZone.style.setProperty('--stick-x', centerX - bounds.left + 'px');
+    touchZone.style.setProperty('--stick-y', centerY - bounds.top + 'px');
     captureTouch(touchZone, event.pointerId);
     moveStick(event);
     event.preventDefault();

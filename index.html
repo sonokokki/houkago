@@ -746,6 +746,7 @@
     creditRate: 40,
     startCredit: 0, rerollStart: 4, rerollStep: 3, starterReroll: 5, priceStepDivisor: 3, maxWeaponPriceScale: 1.5,
     magnet: 65, pickupRadius: 16, pickupSpeed: 320, clearPickupSpeed: 865, driftSpeed: 96,
+    smallCoinRadius: 5,
     normalDrops: { straight: 1, wave: 1, charger: 1, splitter: 1, gun: 2, fan: 2, support: 2, heavy: 3 },
     fragmentDrops: [1, 1],
     partDrops: [3, 3, 5, 5], bossDrops: [2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 5, 10],
@@ -1035,7 +1036,8 @@
   const wavePacing = [[.2, 1.25], [.45, .85], [.6, 1.8], [.9, .65], [Infinity, 1.5]];
   const transportTuning = {
     progress: .9, warning: 1, x: .75, radius: 29, speed: 80, color: '#e5c277',
-    hp: [120, 300, 600], coin: 5, coinCounts: [3, 5, 8],
+    hp: [120, 300, 600], coin: 1, coinCounts: [30, 50, 80],
+    coinScatter: { speed: [120, 280], duration: .6 },
     guards: [[], ['straight', 'straight'], ['straight', 'gun', 'gun', 'straight']],
   };
   const finishingDuration = 10;
@@ -3013,8 +3015,7 @@
     } else if (enemy.type === 'transport') {
       breakApart(enemy, 7, 95, feedbackTuning.enemyBreak);
       sound('kill');
-      const { coin, coinCounts } = transportTuning;
-      dropCoins(enemy, Array(coinCounts[enemy.debugRank ?? sector()]).fill(coin), enemy.radius);
+      dropTransportCoins(enemy);
     } else {
       breakApart(enemy, 7, 95, feedbackTuning.enemyBreak);
       sound('kill');
@@ -3034,6 +3035,19 @@
     for (const value of values) {
       const x = clamp(enemy.x + (bossDrop ? random(-spread, spread) : 0), 8, width - 8);
       game.coins.push({ x, y: clamp(enemy.y + random(-spread, spread), 8, height - 8), value });
+    }
+  }
+
+  function dropTransportCoins(enemy) {
+    const { coin: value, coinCounts, coinScatter } = transportTuning;
+    const margin = economyTuning.smallCoinRadius + 2;
+    const x = clamp(enemy.x, margin, width - margin);
+    const y = clamp(enemy.y, margin, height - margin);
+    const count = coinCounts[enemy.debugRank ?? sector()];
+    for (let i = 0; i < count; i += 1) {
+      const angle = random(0, Math.PI * 2);
+      const speed = random(...coinScatter.speed);
+      game.coins.push({ x, y, value, scatter: { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, elapsed: 0 } });
     }
   }
 
@@ -3185,11 +3199,13 @@
         awardCredit(coin.value);
         coin.collected = true;
       } else if (gap < economyTuning.magnet || game.abilities.has('magnet') || collectAll) {
+        if (coin.scatter) coin.scatter = null;
         const step = Math.min(gap, (collectAll ? economyTuning.clearPickupSpeed : economyTuning.pickupSpeed) * dt) / gap;
         coin.x += (p.x - coin.x) * step;
         coin.y += (p.y - coin.y) * step;
       } else {
-        coin.x -= economyTuning.driftSpeed * dt;
+        const scatterTime = coin.scatter ? updateCoinScatter(coin, dt) : 0;
+        coin.x -= economyTuning.driftSpeed * (dt - scatterTime);
       }
     }
     game.coins = game.coins.filter((coin) => {
@@ -3199,6 +3215,21 @@
       return false;
     });
     updateVisuals(dt);
+  }
+
+  function updateCoinScatter(coin, dt) {
+    const { duration } = transportTuning.coinScatter;
+    const scatter = coin.scatter;
+    const time = Math.min(dt, duration - scatter.elapsed);
+    const end = Math.min(duration, scatter.elapsed + time);
+    // Integrate linear deceleration over this step, including a partial final step.
+    const weight = time * (1 - (scatter.elapsed + end) / (2 * duration));
+    const margin = economyTuning.smallCoinRadius + 2;
+    coin.x = clamp(coin.x + scatter.vx * weight, margin, width - margin);
+    coin.y = clamp(coin.y + scatter.vy * weight, margin, height - margin);
+    scatter.elapsed = end;
+    if (end === duration) coin.scatter = null;
+    return time;
   }
 
   function updateVisuals(dt) {
@@ -5265,7 +5296,7 @@
         else drawBossDefeat(animation);
       }
     }
-    for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : 5, 4, 0, '#f7ca79', '#584729');
+    for (const coin of game.coins) polygon(coin.x, coin.y, coin.value > 1 ? 7 : economyTuning.smallCoinRadius, 4, 0, '#f7ca79', '#584729');
 
     drawAttackEffects(ctx);
     drawBossBeams();

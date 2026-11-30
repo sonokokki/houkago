@@ -805,7 +805,8 @@
       C: { count: 3, speed: 160, interval: .15, damage: 10, turn: 120 },
       F: { warning: 1.2, duration: 3.8, width: 40, damage: 15, from: 60, sweep: 120 },
     },
-    fortress: { turretOffsets: [-86, 86], turretX: 28, turretRadius: 21, turretContact: 16,
+    fortress: { turretOffsets: [-86, 86], turretX: 28, turretRadius: 25, turretContact: 16, turretScale: 1.2,
+      turretHitbox: { halfWidth: 40, outer: 40, inner: 76 },
       normal: [['A', 'B', 'D'], ['A', 'D'], ['E', 'F', 'B']],
       withoutTurrets: [['D'], ['D', 'E'], ['E', 'F']], major: [['C1'], ['C2', 'C3'], ['C4']], majorAfter: 2,
       A: { count: 5, speed: 190, interval: .85, damage: 13, spacing: 6, angle: 25 },
@@ -1050,7 +1051,7 @@
   const transitionDurations = { ready: 1.5, warning: bossIntro.duration, clear: 1.55, 'boss-defeat': bossAftermath.shopAt, 'final-defeat': 4, 'game-over': 2.5 };
   const bosses = [
     { kind: 'armor', name: '回転多層装甲', hp: 3000, radius: 54, color: '#f18b96', contact: 19 },
-    { kind: 'fortress', name: '大型要塞', hp: 9000, radius: 54, color: '#fac081', contact: 24, turrets: 1200 },
+    { kind: 'fortress', name: '大型要塞', hp: 1600, radius: 54, color: '#fac081', contact: 24, turrets: 7000 },
     { kind: 'df', name: '超弩級異形戦艦', hp: 25000, color: '#c1a4ff', contact: 28 },
   ];
   const finalPhase = bosses.length * phasesPerSector;
@@ -2016,11 +2017,20 @@
     }
   }
 
-  function damageArea({ damage, weapon }, matches) {
-    for (const enemy of [...game.enemies]) {
+  function damageArea({ damage, weapon }, matches, onHit) {
+    const impacts = [];
+    const protectedBosses = new Set();
+    for (const enemy of game.enemies) {
       if (enemy.hp <= 0) continue;
       const hit = matches(enemy);
-      if (hit) damageEnemy(enemy, damage, weapon, hit === true ? null : hit);
+      if (!hit) continue;
+      impacts.push({ enemy, hit });
+      if (enemy.type === 'turret') protectedBosses.add(enemy.boss);
+    }
+    for (const { enemy, hit } of impacts) {
+      if (enemy.hp <= 0 || protectedBosses.has(enemy)) continue;
+      onHit?.(enemy);
+      damageEnemy(enemy, damage, weapon, hit === true ? null : hit);
     }
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
   }
@@ -2437,7 +2447,7 @@
         for (const part of enemy.armor) {
           if (polygonTouches(game.player, part, dfArmorRegion, tuning.contactRadius)) contactPlayer(part, bossTuning.df.armor.contact);
         }
-      } else if (enemy.contact > 0 && hitsEnemy(game.player, enemy, tuning.contactRadius)) {
+      } else if (enemy.contact > 0 && distance(game.player, enemy) < enemy.radius + tuning.contactRadius) {
         contactPlayer(enemy, enemy.contact);
       }
     }
@@ -2560,7 +2570,20 @@
     return !(positive && negative);
   }
 
+  function turretHitBounds(turret) {
+    const { halfWidth, outer, inner } = bossTuning.fortress.turretHitbox;
+    const upper = turret.offset < 0;
+    return {
+      left: turret.x - halfWidth, right: turret.x + halfWidth,
+      top: turret.y - (upper ? outer : inner), bottom: turret.y + (upper ? inner : outer),
+    };
+  }
+
   function hitsEnemy(point, enemy, radius) {
+    if (enemy.type === 'turret') {
+      const { left, right, top, bottom } = turretHitBounds(enemy);
+      return (point.x - clamp(point.x, left, right)) ** 2 + (point.y - clamp(point.y, top, bottom)) ** 2 <= radius ** 2;
+    }
     if (enemy.kind !== 'df') return distance(point, enemy) < enemy.radius + radius;
     return dfBodyRegions.some((region) => polygonTouches(point, enemy, region, radius)) ||
       enemy.armor.some((part) => polygonTouches(point, part, dfArmorRegion, radius));
@@ -2897,6 +2920,13 @@
   }
 
   function enemyForwardContactX(shot, enemy, padding) {
+    if (enemy.type === 'turret') {
+      const { left, right, top, bottom } = turretHitBounds(enemy);
+      const dy = shot.y - clamp(shot.y, top, bottom);
+      if (Math.abs(dy) > padding) return Infinity;
+      const reach = Math.sqrt(padding ** 2 - dy ** 2);
+      return shot.x <= right + reach ? Math.max(shot.x, left - reach) : Infinity;
+    }
     if (enemy.kind !== 'df') return forwardContactX(shot, enemy, enemy.radius + padding);
     let contact = Infinity;
     for (const region of dfBodyRegions) contact = Math.min(contact, polygonForwardContactX(shot, enemy, region, padding));
@@ -2905,6 +2935,10 @@
   }
 
   function hitsEnemyColumn(enemy, x, radius) {
+    if (enemy.type === 'turret') {
+      const { left, right } = turretHitBounds(enemy);
+      return x + radius >= left && x - radius <= right;
+    }
     if (enemy.kind !== 'df') return Math.abs(enemy.x - x) < radius + enemy.radius;
     const overlaps = (origin, region) => x + radius > origin.x + region.minX && x - radius < origin.x + region.maxX;
     return dfBodyRegions.some((region) => overlaps(enemy, region)) ||
@@ -2918,7 +2952,8 @@
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || !inside(enemy, 0)) continue;
       const contact = enemyForwardContactX(shot, enemy, padding);
-      if (contact <= endX && (!target || contact < x)) {
+      const sameContact = Math.abs(contact - x) <= 1e-9;
+      if (contact <= endX && (!target || contact < x - 1e-9 || (sameContact && enemy.type === 'turret' && enemy.boss === target))) {
         target = enemy;
         x = contact;
       }
@@ -3051,6 +3086,83 @@
     }
   }
 
+  function segmentCircleHitTime(from, to, center, radius) {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const x = from.x - center.x, y = from.y - center.y;
+    const offset = x * x + y * y - radius * radius;
+    if (offset <= 0) return 0;
+    const lengthSquared = dx * dx + dy * dy;
+    const dot = x * dx + y * dy;
+    const discriminant = dot * dot - lengthSquared * offset;
+    if (dot >= 0 || discriminant < 0) return Infinity;
+    const time = (-dot - Math.sqrt(discriminant)) / lengthSquared;
+    return time <= 1 ? time : Infinity;
+  }
+
+  function segmentBoxHitTime(from, to, left, top, right, bottom) {
+    let enter = 0, exit = 1;
+    for (const [start, delta, min, max] of [
+      [from.x, to.x - from.x, left, right], [from.y, to.y - from.y, top, bottom],
+    ]) {
+      if (delta === 0) {
+        if (start < min || start > max) return Infinity;
+        continue;
+      }
+      const a = (min - start) / delta;
+      const b = (max - start) / delta;
+      enter = Math.max(enter, Math.min(a, b));
+      exit = Math.min(exit, Math.max(a, b));
+      if (enter > exit) return Infinity;
+    }
+    return enter;
+  }
+
+  function sweptTurretHitTime(from, to, turret, radius) {
+    const { left, right, top, bottom } = turretHitBounds(turret);
+    if (segmentBoxHitTime(from, to, left - radius, top - radius, right + radius, bottom + radius) === Infinity) return Infinity;
+    // The expanded rectangle has rounded corners for a circular projectile.
+    let time = Math.min(
+      segmentBoxHitTime(from, to, left - radius, top, right + radius, bottom),
+      segmentBoxHitTime(from, to, left, top - radius, right, bottom + radius),
+    );
+    for (const x of [left, right]) {
+      for (const y of [top, bottom]) time = Math.min(time, segmentCircleHitTime(from, to, { x, y }, radius));
+    }
+    return time;
+  }
+
+  function isFortressPart(enemy) {
+    return enemy.kind === 'fortress' || enemy.type === 'turret';
+  }
+
+  function firstProjectileHit(from, to, radius) {
+    let fortressPart = null, firstTime = Infinity, other = null;
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0) continue;
+      if (!isFortressPart(enemy)) {
+        if (!other && hitsEnemy(to, enemy, radius)) other = enemy;
+        continue;
+      }
+      const time = enemy.type === 'turret' ? sweptTurretHitTime(from, to, enemy, radius) :
+        segmentCircleHitTime(from, to, enemy, enemy.radius + radius);
+      if (!Number.isFinite(time)) continue;
+      const sameContact = Math.abs(time - firstTime) <= 1e-9;
+      if (time < firstTime - 1e-9 || (sameContact && enemy.type === 'turret' && enemy.boss === fortressPart)) {
+        fortressPart = enemy;
+        firstTime = time;
+      }
+    }
+    if (other) {
+      const point = impactPoint(from, to, other, radius);
+      if (!fortressPart || distance(from, point) < distance(from, to) * firstTime) return { enemy: other, point };
+    }
+    if (!fortressPart) return null;
+    return {
+      enemy: fortressPart,
+      point: { x: from.x + (to.x - from.x) * firstTime, y: from.y + (to.y - from.y) * firstTime },
+    };
+  }
+
   function updateShots(dt) {
     for (const shot of game.shots) {
       if (shot.kind === 'chain') {
@@ -3085,10 +3197,11 @@
       shot.x += Math.cos(shot.angle) * weaponTuning.projectileSpeed * travel;
       shot.y += Math.sin(shot.angle) * weaponTuning.projectileSpeed * travel;
       shot.life -= travel;
-      const hit = game.enemies.find((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, weaponTuning.projectileRadius));
+      const hit = firstProjectileHit(previous, shot, weaponTuning.projectileRadius);
       if (!hit) continue;
-      damageEnemy(hit, shot.damage, shot.weapon, impactPoint(previous, shot, hit, weaponTuning.projectileRadius));
+      damageEnemy(hit.enemy, shot.damage, shot.weapon, hit.point);
       shot.life = 0;
+      if (game.transition) break;
     }
     game.shots = game.shots.filter((shot) => {
       const margin = shot.kind === 'laser' ? shot.length : shot.kind === 'chain' ? piercingRound.length / 2 : 22;
@@ -3127,19 +3240,20 @@
       if (shot.hits.has(enemy)) return false;
       const x = enemyForwardContactX(start, enemy, radius);
       if (x > end.x) return false;
-      shot.hits.add(enemy);
       return { x, y: shot.y };
-    });
+    }, (enemy) => shot.hits.add(enemy));
   }
 
   function updateVerticalBeam(shot, dt) {
     const profile = weaponTuning.vertical;
+    const previous = { x: shot.x, y: shot.y };
     shot.x += profile.speed * dt;
     shot.life -= dt;
-    const hit = game.enemies.some((enemy) => enemy.hp > 0 && hitsEnemy(shot, enemy, profile.seedRadius));
+    const hit = firstProjectileHit(previous, shot, profile.seedRadius);
     const arena = game.arena ?? battleArena;
     if (!hit && shot.life > 0 && shot.x < arena.width) return;
-    const x = Math.min(shot.x, arena.width - 2);
+    const impactX = hit && isFortressPart(hit.enemy) ? hit.point.x : shot.x;
+    const x = Math.min(impactX, arena.width - 2);
     const radius = profile.radius[Number(shot.enhanced)][weaponStage(shot.level, shot.enhanced)];
     if (game.debug?.hitbox) recordDebugHitbox(hitboxRect(x - radius, 0, radius * 2, arena.height));
     damageArea(shot, (enemy) => hitsEnemyColumn(enemy, x, radius));
@@ -5063,15 +5177,16 @@
     const { x, y, boss, hp, maxHp, color } = turret;
     const angle = Math.atan2(game.player.y - y, game.player.x - x);
     const stroke = turret.flash > 0 ? '#ffffff' : boss.attack?.beams.some((beam) => beam.origin() === turret) ? '#fff2cc' : color;
-    polygon(x, y, 22, 4, Math.PI / 4, stroke, '#382b28');
+    const scale = bossTuning.fortress.turretScale;
+    polygon(x, y, 22 * scale, 4, Math.PI / 4, stroke, '#382b28');
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(angle) * 25, y + Math.sin(angle) * 25);
+    ctx.lineTo(x + Math.cos(angle) * 25 * scale, y + Math.sin(angle) * 25 * scale);
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 5 * scale;
     ctx.stroke();
     ctx.fillStyle = stroke;
-    ctx.fillRect(x - 17, y + 24, 34 * hp / maxHp, 2);
+    ctx.fillRect(x - 17, y + 24 * scale, 34 * hp / maxHp, 2);
   }
 
   function drawIncoming() {
@@ -5399,7 +5514,13 @@
       if (enemy.kind === 'df') {
         for (const region of dfBodyRegions) ctx.fill(hitboxPolygon(enemy, region));
         for (const part of enemy.armor) ctx.fill(hitboxPolygon(part, dfArmorRegion));
-      } else ctx.fill(hitboxCircle(enemy, enemy.radius));
+      } else {
+        ctx.fill(hitboxCircle(enemy, enemy.radius));
+        if (enemy.type === 'turret') {
+          const { left, right, top, bottom } = turretHitBounds(enemy);
+          ctx.fill(hitboxRect(left, top, right - left, bottom - top));
+        }
+      }
     }
     for (const hazard of game.hazards) ctx.fill(hitboxCircle(hazard, tuning.hazardRadius));
     for (const boss of activeBosses()) {

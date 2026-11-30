@@ -462,9 +462,19 @@
   :root[data-display="mobile"] .guide-layout #guide-weapon-controls { top: min(10px, var(--guide-height) * .08); }
   :root[data-display="mobile"] .guide-layout #guide-weapon-controls .slot { height: min(38px, var(--guide-height) * .3); }
   :root[data-display="mobile"] .guide-layout #guide-weapon-controls #weapon-hud > :is(.label, #weapon-name) { display: none; }
-  :root[data-display="mobile"] #play-layout.debug-layout { --debug-height: max(70px, calc(var(--phone-height) - 54px)); }
-  :root[data-display="mobile"] .debug-room > .top { min-height: 0; height: 50px; padding: 3px 5px; gap: 5px; }
-  :root[data-display="mobile"] .debug-room :is(.health, .special-hud) .bar { width: clamp(30px, 10vw, 75px); }
+  :root[data-display="mobile"] .debug-room { --debug-header-height: 72px; }
+  :root[data-display="mobile"] #play-layout.debug-layout { --debug-height: max(70px, calc(var(--phone-height) - var(--debug-header-height) - 4px)); }
+  :root[data-display="mobile"] .debug-room > .top {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: repeat(2, minmax(0, 1fr));
+    min-height: 0; height: var(--debug-header-height); padding: 3px 5px; gap: 4px;
+  }
+  :root[data-display="mobile"] .debug-room .play-vitals { grid-area: 2 / 1 / 3 / -1; display: flex; align-items: center; gap: 6px; }
+  :root[data-display="mobile"] .debug-room #play-tools { grid-area: 1 / 2; }
+  :root[data-display="mobile"] .debug-room #play-tools { gap: 4px; }
+  :root[data-display="mobile"] .debug-room :is(#debug-start, #debug-exit) { white-space: nowrap; font-size: clamp(9px, 2cqw, 12px); }
+  :root[data-display="mobile"] #play.debug-room .health .bar { width: clamp(30px, calc(8cqw * var(--hp-scale, 1)), 75px); }
+  :root[data-display="mobile"] #play.debug-room .special-hud .bar { width: clamp(30px, 8cqw, 75px); }
+  :root[data-display="mobile"] .debug-room :is(.health, .special-hud) { gap: 5px; }
   :root[data-display="mobile"] .debug-room .skill-icon { width: 30px; height: 30px; }
   :root[data-display="mobile"] .debug-layout #play-aside { padding: 3px; }
   :root[data-display="mobile"] .debug-layout #weapon-hud .slot { height: min(32px, calc(var(--debug-height) * .2)); }
@@ -497,7 +507,7 @@
         <div class="health" id="health"><span>HP</span><div id="hp" class="bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100"><span></span></div><span class="ring" id="dodge" role="img" aria-label="回避チャージ"></span><span id="ring-callout" hidden>回避ゲージ</span></div>
         <div class="special-hud" id="special-hud"><span>SP</span><div class="bar" id="sp" role="progressbar" aria-label="SP" aria-valuemin="0"><span></span></div><span id="sp-value" aria-hidden="true">0</span><div id="skill-icons" role="group" aria-label="特殊スキル"></div></div>
       </div>
-      <div id="play-tools"><button id="guide-exit" type="button" hidden>RETURN TO PAUSE</button><button id="debug-exit" type="button" hidden>BACK TO GUIDE</button><button id="pause" type="button" hidden>PAUSE</button></div>
+      <div id="play-tools"><button id="guide-exit" type="button" hidden>RETURN TO PAUSE</button><button id="debug-start" class="primary" type="button" hidden>START RUN</button><button id="debug-exit" type="button" hidden>BACK TO GUIDE</button><button id="pause" type="button" hidden>PAUSE</button></div>
     </header>
     <div class="layout" id="play-layout">
       <div class="field">
@@ -1598,7 +1608,7 @@
     get(focusId).focus({ preventScroll: focusId === 'field' });
   }
 
-  function newGame(practice, weapon = weapons[0], lesson = practice ? lessonPage.move : 0, debug = null) {
+  function newGame({ practice = false, weapon = weapons[0], lesson = practice ? lessonPage.move : 0, debug = null, equipment = null } = {}) {
     const main = weaponInstance(weapon);
     const sp = lesson === lessonPage.skill ? practiceTuning.skill.initialSp : 0;
     game = {
@@ -1617,6 +1627,14 @@
     if (lesson === lessonPage.states) {
       game.recent.push(game.loadout[pickupOrder[1]]);
       game.upgrades.sub = 1;
+    }
+    if (equipment) {
+      game.loadout = equipment.loadout.map((owned) => owned && { ...weaponInstance(owned.spec), level: owned.level });
+      game.main = game.loadout[equipment.loadout.indexOf(equipment.main)];
+      game.recent = equipment.recent.map((owned) => game.loadout[equipment.loadout.indexOf(owned)]);
+      game.abilities = new Map(equipment.abilities);
+      game.upgrades = { ...equipment.upgrades };
+      game.player.hp = maxHp();
     }
     beginPhase();
   }
@@ -1694,7 +1712,7 @@
     get('battle-credit').hidden = get('extras').hidden = guided || debug;
     get('pause').hidden = guided || paused;
     get('paused').hidden = debug || !paused;
-    get('debug-panel').hidden = get('debug-exit').hidden = !debug;
+    get('debug-panel').hidden = get('debug-start').hidden = get('debug-exit').hidden = !debug;
     get('debug-stop').hidden = !debug || (!paused && !game.debug.dead);
     get('play').classList.toggle('debug-room', debug);
     get('play-layout').classList.toggle('debug-layout', debug);
@@ -5612,7 +5630,7 @@
     guidePosition('practice-dots');
     if (guidePage < lessonPage.shop) {
       updateGuideControls();
-      newGame(true, weapons[0], guidePage);
+      newGame({ practice: true, lesson: guidePage });
       return;
     }
     presentPlayLayout(guidePage);
@@ -5723,7 +5741,7 @@
   get('launch').onclick = () => {
     const { weapon } = starterChoices[selectedStarter];
     starterChoices = [];
-    newGame(false, weapon);
+    newGame({ weapon });
   };
   get('starter-reroll').onclick = () => {
     if (screen !== 'select' || carry < economyTuning.starterReroll) return;
@@ -6355,6 +6373,7 @@
   }
 
   function refreshDebugEquipment() {
+    get('debug-start').disabled = Boolean(pausedRun) || !game.main;
     for (const [group, specs, owned] of [
       ['weapons', weapons, game.loadout.map((weapon) => weapon?.spec.id ?? '')],
       ['abilities', abilities, game.debug.abilitySlots],
@@ -6433,10 +6452,11 @@
 
   function openDebugRoom() {
     debugReturnGame = game;
-    newGame(false, starterWeapons[0], 0, {
+    const debug = {
       stats: emptyDebugStats(), abilitySlots: Array(abilitySlots.length).fill(''), hitShapes: [], defeats: [],
       dead: false, invincible: true, hitbox: false, enemyMove: true, enemyAttack: true, ctFull: false, spFull: false,
-    });
+    };
+    newGame({ debug });
     for (const [id, key] of Object.entries(debugToggleIds)) get('debug-' + id).checked = game.debug[key];
     for (const id of ['debug-ct', 'debug-sp']) get(id).value = 'normal';
     get('debug-enemy').selectedIndex = 0;
@@ -6452,6 +6472,13 @@
   }
 
   setupDebugControls();
+  debugAction('start', () => {
+    if (pausedRun || !game.main) return;
+    const equipment = game;
+    debugReturnGame = undefined;
+    starterChoices = [];
+    newGame({ equipment });
+  });
   debugAction('exit', () => {
     game = debugReturnGame;
     debugReturnGame = undefined;

@@ -1081,8 +1081,8 @@
       detail: [['発動条件', '強化攻撃が発動したとき']] },
     { id: 'ecstasy', name: 'ECSTASY', text: '被弾1回あたりの火力上昇', max: 3, price: 13, step: 5,
       detail: [['発動条件', 'ダメージを受けるたびに加算'], ['持続', 'フェイズ終了まで']] },
-    { id: 'zanshin', name: '残心', text: '火力上昇', max: 3, price: 12, step: 12,
-      detail: [['発動条件', '回避の無敵時間が終わったとき']] },
+    { id: 'zanshin', name: '残心', text: '火力上昇', max: 3, price: 12, step: 10,
+      detail: [['発動条件', '能動回避の無敵開始と同時']] },
     { id: 'rage', name: '逆上', text: '火力上昇', max: 3, price: 11, step: 15,
       detail: [['発動条件', 'ダメージを受けたとき']] },
   ];
@@ -2317,6 +2317,7 @@
     p.dodgeDuration = tuning.dodgeTime + abilityEffect('dodgeTime');
     p.dodgeRolls = dodgeRollCount(game.abilities.get('dodgeTime'));
     p.dodge = p.dodgeDuration;
+    if (game.abilities.has('zanshin')) game.zanshin = abilityTuning.buffTime;
     burst(p.x, p.y, '#80edd3', 12);
   }
 
@@ -2358,7 +2359,6 @@
     const p = game.player;
     movePlayer(dt);
     if (p.dodge > 0 && p.dodge <= dt) p.grazedTargets?.clear();
-    if (p.dodge > 0 && p.dodge <= dt && game.abilities.has('zanshin')) game.zanshin = abilityTuning.buffTime;
     p.dodge = Math.max(0, p.dodge - dt);
     p.immunity = Math.max(0, p.immunity - dt);
     p.mirroredFor = Math.max(0, p.mirroredFor - dt);
@@ -4189,7 +4189,7 @@
     let label = `移動距離 ${formatValue(distance, 'px')}`;
     if (id === 'dodgeTime') label = `回避無敵 ${formatValue(duration, '秒')}`;
     if (id === 'zanshin') {
-      const remaining = increase && elapsed >= duration ? 1 - (elapsed - duration) / abilityTuning.buffTime : 0;
+      const remaining = increase && elapsed >= 0 ? Math.max(0, 1 - elapsed / abilityTuning.buffTime) : 0;
       previewBar(target, 12, 69, 126, remaining, '#b397ff');
       label = `火力 +${remaining > 0 ? increase : 0}%`;
     }

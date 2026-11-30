@@ -1141,7 +1141,7 @@
   const audioTuning = {
     voices: 12, replaceFade: .01, peak: .9, rate: 44100,
     compressor: { threshold: -18, ratio: 4, attack: .003, release: .12 },
-    normal: { interval: .08, gain: .07, subGain: .035 }, enhanced: { interval: .04, gain: .18 },
+    normal: { interval: .08, gain: .091, subGain: .0455 }, enhanced: { interval: .04, gain: .234 },
   };
 
   function layer(wave, pitch, length, gain, options = {}) {
@@ -1162,76 +1162,76 @@
   };
 
   const seCues = {
-    hit: cue(.24, .10, 3, [
+    hit: cue(.312, .10, 3, [
       saw([245, 92], .23, .62, { cutoff: 650, attack: .006 }),
       sine([122, 46], .25, .4, { cutoff: 500, attack: .006 }),
       noise([650, 210], .09, .32, { attack: .008 }),
     ]),
-    dodge: cue(.12, .10, 2, [
+    dodge: cue(.156, .10, 2, [
       noise([1250, 430], .23, 1.15, { attack: .0437 }),
       sine([190, 90], .13, .12, { attack: .018 }),
     ]),
-    graze: cue(.10, .10, 2, [
+    graze: cue(.13, .10, 2, [
       triangle(440, .065, .42, { cutoff: 1800, attack: .013 }),
       triangle(660, .12, .48, { at: .065, cutoff: 1800, attack: .018 }),
     ]),
-    kill: cue(.09, .08, 1, [
+    kill: cue(.117, .08, 1, [
       noise([950, 250], .15, .95, { q: .7, attack: .012 }),
       sine([230, 100], .14, .38, { cutoff: 1400, attack: .009 }),
     ]),
-    part: cue(.20, .10, 3, [
+    part: cue(.26, .10, 3, [
       saw([190, 65], .28, .55, { cutoff: 650 }), sine([100, 40], .32, .65, { cutoff: 500 }),
       noise([850, 140], .29, 1.05),
     ]),
-    phaseChange: cue(.23, .10, 3, [
+    phaseChange: cue(.299, .10, 3, [
       saw([95, 190], .60, .65, { cutoff: 650, attack: .07 }),
       triangle([142, 285], .48, .35, { at: .12, cutoff: 900 }),
       noise([600, 160], .35, .65, { at: .2, q: .7, attack: .06 }),
     ]),
-    warning: cue(.20, .10, 3, [
+    warning: cue(.26, .10, 3, [
       ...[0, .48].flatMap((at) => [
         triangle([145, 290], .42, .58, { at, cutoff: 1000, attack: .05, release: .12 }),
         sine([290, 580], .36, .15, { at: at + .04, cutoff: 1300, attack: .025, release: .08 }),
       ]),
       sine(110, .9, .22, { cutoff: 600, attack: .06, release: .2 }),
     ]),
-    bossFill: cue(.12, .10, 3, Array.from({ length: bossIntro.pulseCount }, (_, i) => {
+    bossFill: cue(.156, .10, 3, Array.from({ length: bossIntro.pulseCount }, (_, i) => {
       const period = 1 / bossIntro.pulseRate;
       return layer('pulse', i % 2 ? 485 : 370, period, 1, { at: i * period, cutoff: 1700, attack: period * .2, release: period * .3 });
     })),
-    beamWarning: cue(.13, .10, 2, [
+    beamWarning: cue(.169, .10, 2, [
       triangle([115, 230], .65, .65, { cutoff: 700, attack: .06 }),
       sine([172, 345], .55, .24, { at: .10, cutoff: 900, attack: .04 }),
     ]),
-    beamStart: cue(.22, .10, 2, [noise([1300, 350], .35, .75, { attack: .035 }), triangle([320, 110], .32, .60)]),
-    bossFinish: cue(.32, .10, 3, [
+    beamStart: cue(.286, .10, 2, [noise([1300, 350], .35, .75, { attack: .035 }), triangle([320, 110], .32, .60)]),
+    bossFinish: cue(.416, .10, 3, [
       sine([100, 30], .85, .95, { cutoff: 400 }), saw([160, 45], .60, .48, { cutoff: 500 }),
       noise([900, 95], .85, 1.2, { q: .5, attack: .025 }),
       noise([450, 90], .55, .6, { at: .13, q: .55, attack: .035 }),
     ]),
-    coin: cue(.06, .10, 1, notes([380, 570, 380], .025, .025, 1300, [.58, .48, .35]).map((part) => ({ ...part, attack: .006 }))),
-    buy: cue(.12, .08, 1, notes([523, 784], .065, .10, 1500), true),
-    ui: cue(.07, .06, 1, [sine([520, 390], .045, .65)], true),
-    reroll: cue(.07, .06, 1, notes([330, 440, 550], .04, .05, 1500), true),
-    heal: cue(.15, .10, 2, [
+    coin: cue(.078, .10, 1, notes([380, 570, 380], .025, .025, 1300, [.58, .48, .35]).map((part) => ({ ...part, attack: .006 }))),
+    buy: cue(.156, .08, 1, notes([523, 784], .065, .10, 1500), true),
+    ui: cue(audioTuning.enhanced.gain, .06, 1, [sine([520, 390], .045, .65)], true),
+    reroll: cue(.091, .06, 1, notes([330, 440, 550], .04, .05, 1500), true),
+    heal: cue(.195, .10, 2, [
       sine([260, 520], .28, .65, { cutoff: 1000, attack: .045 }),
       sine([390, 780], .25, .24, { at: .06, cutoff: 1200, attack: .04 }),
     ]),
-    shock: cue(.24, .10, 2, [
+    shock: cue(.312, .10, 2, [
       saw([155, 45], .40, .6, { cutoff: 600 }), sine([95, 32], .42, .75, { cutoff: 450 }),
       noise([800, 140], .38, .8, { q: .55, attack: .025 }),
     ]),
-    boost: cue(.18, .10, 2, [
+    boost: cue(.234, .10, 2, [
       ...[120, 145, 180, 230, 300, 390].map((pitch, i) => saw([pitch, pitch * 1.2], .09, .5,
         { at: [0, .1, .18, .24, .285, .32][i], cutoff: 700 })),
       sine([90, 180], .38, .3, { cutoff: 500 }),
     ]),
-    start: cue(.13, .10, 2, [
+    start: cue(.169, .10, 2, [
       triangle(392, .36, .34, startSoundLayer),
       sine(196, .36, .0704, startSoundLayer),
     ]),
-    clear: cue(.16, .10, 2, [...notes([220, 330, 440], .12, .20, 1100), sine(220, .22, .25, { at: .24, cutoff: 1100 })]),
-    gameOver: cue(.22, .10, 3, notes([330, 262, 196, 131], .14, .17, 1000)),
+    clear: cue(.208, .10, 2, [...notes([220, 330, 440], .12, .20, 1100), sine(220, .22, .25, { at: .24, cutoff: 1100 })]),
+    gameOver: cue(.286, .10, 3, notes([330, 262, 196, 131], .14, .17, 1000)),
   };
 
   function repeatLayers(layers, count, interval) {

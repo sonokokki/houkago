@@ -689,7 +689,7 @@
   // 戦闘・経済の調整値。変更時は docs/balance_design.md と照合する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 2.7, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
   const specialTuning = {
-    maxSp: 100, dodgeSp: [[20, 2], [15, 1.5], [0, 1]], healFraction: .3, shockDamage: 90, boostTime: 5, boostRate: 10,
+    maxSp: 100, dodgeSp: [[20, 2], [15, 1.5], [0, 1]], healFraction: .3, boostTime: 5, boostRate: 10,
   };
   const practiceTuning = { shotSpeed: 275, shotDamage: 12, grazeSp: 1, skill: { initialSp: 10, count: 3, spacing: 12, interval: 1.55 } };
   const shakeTuning = {
@@ -2120,8 +2120,10 @@
         if (inside(hazard, 0)) addEffect({ color: '#efc398' }, 'erasedShot', feedbackTuning.erased, { x: hazard.x, y: hazard.y });
       }
       game.hazards = [];
-      for (const enemy of [...game.enemies]) {
-        if (enemy.hp > 0 && inside(enemy, 0)) damageEnemy(enemy, specialTuning.shockDamage);
+      for (const enemy of game.enemies) {
+        if (enemy.hp <= 0 || !inside(enemy, 0) || !(enemy.type in foes || enemy.type === 'transport')) continue;
+        enemy.hp = 0;
+        defeat(enemy, { split: false });
       }
       game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
     } else {
@@ -2949,7 +2951,7 @@
     }
   }
 
-  function defeat(enemy) {
+  function defeat(enemy, { split = true } = {}) {
     game.kills += 1;
     if (enemy.type === 'boss') {
       enemy.attack = null;
@@ -2989,7 +2991,7 @@
       if (enemy.fragment) dropCoins(enemy, economyTuning.fragmentDrops, 8);
       else dropCoins(enemy, [economyTuning.normalDrops[enemy.type] + (enemy.rank ?? 0)], 16);
     }
-    if (enemy.type === 'splitter' && inside(enemy, 0)) {
+    if (split && enemy.type === 'splitter' && inside(enemy, 0)) {
       for (let i = 0; i < enemy.split; i += 1) {
         const offset = (i - (enemy.split - 1) / 2) * enemyTuning.fragmentSpacing;
         addEnemy('straight', 0, enemy.x - enemy.dy * offset, enemy.y + enemy.dx * offset, enemy.dx, enemy.dy, true);

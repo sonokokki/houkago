@@ -1929,7 +1929,7 @@
       const radius = profile.radius[mode][size];
       strikeArc(attack, center, radius, -profile.angle, profile.angle, profile.thickness[mode]);
       const fx = weaponVisuals.slash;
-      addEffect(attack, 'rainCut', fx.drawTime + fx.fade, { ...center, radius: radius * fx.scale[mode], drawTime: fx.drawTime, fade: fx.fade });
+      addEffect(attack, 'rainCut', fx.drawTime + fx.fade, { ...center, radius: radius * fx.scale[mode], drawTime: fx.drawTime, fade: fx.fade, enhanced });
     } else if (pattern === 'blast') {
       const center = { x: x + profile.offset[mode], y };
       const radius = profile.radius[mode][size];
@@ -4616,26 +4616,42 @@
     }
   }
 
+  const rainBlades = [
+    ['M30 25C166 -2 170 126 25 118C140 91 110 37 30 25Z', 'M30 25C156 6 159 119 25 118C148 96 137 29 30 25Z'],
+    ['M30 25C160 3 163 121 25 118C134 93 125 35 30 25Z', 'M30 25C155 12 151 110 25 118C139 98 136 30 30 25Z'],
+  ].map((paths) => paths.map((path) => new Path2D(path)));
+  const rainOuterBlade = new Path2D('M25 17C170 -2 172 125 21 129C148 103 131 28 25 17Z');
+  const rainTrail = new Path2D('M44 14C173 13 160 102 89 124');
+
   function drawRainCut(target, effect, age) {
-    const { x, y, radius, drawTime, fade, copied } = effect;
-    const end = clamp(age / drawTime, 0, 1);
-    const alpha = 1 - clamp((age - drawTime) / fade, 0, 1);
-    const points = [];
-    for (let i = 0; i <= 30; i += 1) {
-      const u = (i / 30) * end;
-      const v = 1 - u;
-      points.push([x + radius * (-.47 * v ** 3 + 6.18 * v * v * u + 7.4 * v * u * u - 1.13 * u ** 3),
-        y + radius * (-1 * v ** 3 - 1.6 * v * v * u + 4 * v * u * u + 1.04 * u ** 3)]);
+    const { x, y, radius, drawTime, fade, copied, enhanced } = effect;
+    const progress = clamp(age / drawTime, 0, 1);
+    const alpha = target.globalAlpha * (1 - clamp((age - drawTime) / fade, 0, 1));
+    const scale = radius * 2 / 93;
+    const edge = copied ? weaponVisuals.copy.edge : '#438cff';
+    const core = copied ? weaponVisuals.copy.core : '#d9faff';
+    const [blade, inner] = rainBlades[Number(enhanced)];
+    target.translate(x, y);
+    target.scale(scale, scale);
+    target.translate(-75, -70);
+    target.beginPath();
+    target.rect(0, 0, 160, 17 + progress * 118);
+    target.clip();
+    if (enhanced) {
+      target.globalAlpha = alpha * .22;
+      target.fillStyle = edge;
+      target.fill(rainOuterBlade);
     }
-    target.globalAlpha *= alpha;
-    target.lineCap = 'round';
-    for (const [color, width] of [[copied ? '#8459c9' : '#3469ff', .26],
-      [copied ? weaponVisuals.copy.edge : '#43d9ff', .16], [copied ? weaponVisuals.copy.core : '#e1ffff', .065]]) {
-      target.beginPath();
-      points.forEach(([px, py], i) => i ? target.lineTo(px, py) : target.moveTo(px, py));
-      target.lineWidth = radius * width;
-      target.strokeStyle = color;
-      target.stroke();
+    target.globalAlpha = alpha;
+    target.fillStyle = edge;
+    target.fill(blade);
+    target.fillStyle = core;
+    target.fill(inner);
+    if (enhanced) {
+      target.globalAlpha = alpha * .6;
+      target.strokeStyle = copied ? edge : '#7dcfff';
+      target.lineWidth = 1;
+      target.stroke(rainTrail);
     }
   }
 

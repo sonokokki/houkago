@@ -99,6 +99,7 @@
   nav { border-top: 1px solid var(--line); }
   nav button:last-child, .primary { background: #1a3836; border-color: #497e72; }
   .credits { color: var(--gold); font-size: 19px; display: block; margin: 5px 0 20px; }
+  .credits.negative { color: #ff9da8; }
   .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 12px; }
   .slots.abilities { grid-template-columns: repeat(2, 1fr); }
   .buff-icons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -3219,6 +3220,12 @@
     game.stats.spent += amount;
   }
 
+  function renderCredit(id, amount, prefix = '◇ ') {
+    const output = get(id);
+    output.textContent = prefix + amount.toLocaleString('ja-JP');
+    output.classList.toggle('negative', amount < 0);
+  }
+
   function updateHud() {
     updateMobileHud();
     get('sp').style.setProperty('--feedback', game.feedback.sp / feedbackTuning.sp);
@@ -3250,7 +3257,7 @@
     skillIcons[2].classList.toggle('boosting', game.boost > 0);
     boostMeter.hidden = game.boost <= 0;
     boostMeter.style.transform = `scaleX(${game.boost / specialTuning.boostTime})`;
-    get('credit').textContent = `◇ ${game.credits.toLocaleString('ja-JP')}`;
+    renderCredit('credit', game.credits);
     const subs = subWeapons();
     slots.forEach((slot, index) => {
       const weapon = game.loadout[index];
@@ -3399,7 +3406,7 @@
       cell.append(label, name);
       return cell;
     }));
-    get('result-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
+    renderCredit('result-credit', carry);
     get('result-skills').replaceChildren(...skills.map((skill, index) => {
       const item = document.createElement('span');
       item.className = 'result-skill';
@@ -3742,6 +3749,7 @@
 
   function renderShop(rerolled = false) {
     const { stock, rollPrice, rerolls } = game.shop;
+    const shortCredit = game.credits <= 0;
     const reroll = get('reroll');
     reroll.textContent = `REROLL ◇ ${rollPrice} · ${rerolls}回`;
     reroll.disabled = game.credits < rollPrice;
@@ -3751,7 +3759,7 @@
     const cards = stock.map(({ item, sold }, index) => {
       if (rerolled && sold) return existingCards[index];
       const cost = item ? price(item) : 0;
-      return shopChoice(item, sold ? '購入済み' : item && `◇ ${cost}`, sold || !item, { type: 'stock', index }, !sold && game.credits < cost);
+      return shopChoice(item, sold ? '購入済み' : item && `◇ ${cost}`, sold || !item, { type: 'stock', index }, !sold && shortCredit);
     });
     if (rerolled) {
       cards.forEach((card, index) => {
@@ -3768,12 +3776,12 @@
         const level = game.upgrades[item.id];
         const capped = level === item.max;
         const cost = price({ ...item, type: 'basic' });
-        return shopChoice(item, capped ? 'MAX' : `Lv.${level} · ◇ ${cost}`, false, { type: 'basic', index }, !capped && game.credits < cost);
+        return shopChoice(item, capped ? 'MAX' : `Lv.${level} · ◇ ${cost}`, false, { type: 'basic', index }, !capped && shortCredit);
       }));
     } else {
       basics.forEach((item, index) => {
         const capped = game.upgrades[item.id] === item.max;
-        upgradeGrid.children[index].lastElementChild.classList.toggle('short-credit', !capped && game.credits < price({ ...item, type: 'basic' }));
+        upgradeGrid.children[index].lastElementChild.classList.toggle('short-credit', !capped && shortCredit);
       });
     }
     updateInventory();
@@ -3902,8 +3910,8 @@
     if (purchasing) {
       const cost = price(item);
       buy.textContent = isSold ? '購入済み' : !showNext ? 'MAX' : `BUY ◇ ${cost}`;
-      buy.disabled = !showNext || game.credits < cost || !eligible(item);
-      buy.classList.toggle('short-credit', showNext && game.credits < cost);
+      buy.disabled = !showNext || game.credits <= 0 || !eligible(item);
+      buy.classList.toggle('short-credit', showNext && game.credits <= 0);
     }
   }
 
@@ -3911,7 +3919,7 @@
     const { selection, stock } = game.shop;
     if (!selection || !['basic', 'stock'].includes(selection.type)) return;
     const item = selectedItem();
-    if (!item || !eligible(item) || game.credits < price(item)) return;
+    if (!item || !eligible(item) || game.credits <= 0) return;
     const previousMax = maxHp();
     const previousLevel = itemLevel(item);
     spendCredit(price(item));
@@ -5493,7 +5501,7 @@
       return { weapon, button, context: preview.getContext('2d') };
     });
     get('choices').replaceChildren(...starterChoices.map(({ button }) => button));
-    get('initial-credit').textContent = `◇ ${carry.toLocaleString('ja-JP')}`;
+    renderCredit('initial-credit', carry);
     starterPreviewStart = performance.now();
     selectStarter(0);
     show('select', 'launch');
@@ -5663,7 +5671,7 @@
   get('pause-settings').onclick = () => showPausePage('settings', 'set-master');
   get('settings-back').onclick = () => showPausePage('pause-menu', 'pause-settings');
   get('pause-end').onclick = () => {
-    get('end-credit').textContent = `引き継ぎ通貨 ◇ ${endRunCredits().toLocaleString('ja-JP')}`;
+    renderCredit('end-credit', endRunCredits(), '引き継ぎ通貨 ◇ ');
     showPausePage('end-confirm', 'end-cancel');
   };
   get('end-cancel').onclick = () => showPausePage('pause-menu', 'pause-end');

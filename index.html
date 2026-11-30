@@ -630,7 +630,10 @@
     <header class="select-head"><h2>初期武器を選択</h2><div class="header-actions"><div><span class="label">CARRYOVER CREDIT</span><output class="credits" id="initial-credit"></output></div></div></header>
     <div class="choices" id="choices"></div>
     <div class="initial-summary"><h3 id="initial-name"></h3><dl class="detail-rows" id="initial-detail"></dl></div>
-    <nav class="select-foot"><button type="button" id="select-back">← BACK</button><button type="button" id="launch" class="primary">START →</button></nav>
+    <nav class="select-foot">
+      <button type="button" id="select-back">← BACK</button>
+      <div class="header-actions"><button type="button" id="starter-reroll"></button><button type="button" id="launch" class="primary">START →</button></div>
+    </nav>
   </section>
   <section id="result" class="panel result" hidden>
     <header class="result-head">
@@ -731,7 +734,7 @@
   const abilityTuning = { buffTime: 3, autoSpBaseInterval: 6, autoSpAmount: 1, refrainChance: .21, refrainDelay: .5 };
   const economyTuning = {
     creditRate: 40,
-    startCredit: 0, rerollStart: 4, rerollStep: 3, priceStepDivisor: 3, maxWeaponPriceScale: 1.5,
+    startCredit: 0, rerollStart: 4, rerollStep: 3, starterReroll: 5, priceStepDivisor: 3, maxWeaponPriceScale: 1.5,
     magnet: 65, pickupRadius: 16, pickupSpeed: 320, clearPickupSpeed: 865, driftSpeed: 96,
     normalDrops: { straight: 1, wave: 1, charger: 1, splitter: 1, gun: 2, fan: 2, support: 2, heavy: 3 },
     fragmentDrops: [1, 1],
@@ -5485,7 +5488,14 @@
   }
 
   function chooseWeapon() {
-    starterChoices = starterWeapons.map((weapon, index) => {
+    if (!starterChoices.length) renderStarterChoices(starterWeapons);
+    renderStarterCredit();
+    show('select', 'launch');
+    starterChoices[selectedStarter].button.focus();
+  }
+
+  function renderStarterChoices(candidates) {
+    starterChoices = candidates.map((weapon, index) => {
       const button = document.createElement('button');
       const name = document.createElement('strong');
       const preview = document.createElement('canvas');
@@ -5501,11 +5511,15 @@
       return { weapon, button, context: preview.getContext('2d') };
     });
     get('choices').replaceChildren(...starterChoices.map(({ button }) => button));
-    renderCredit('initial-credit', carry);
     starterPreviewStart = performance.now();
     selectStarter(0);
-    show('select', 'launch');
-    starterChoices[0].button.focus();
+  }
+
+  function renderStarterCredit() {
+    renderCredit('initial-credit', carry);
+    const reroll = get('starter-reroll');
+    reroll.textContent = `REROLL ◇ ${economyTuning.starterReroll}`;
+    reroll.disabled = carry < economyTuning.starterReroll;
   }
 
   function selectStarter(index) {
@@ -5660,7 +5674,19 @@
     else chooseWeapon();
   };
   get('launch').onclick = () => {
-    newGame(false, starterChoices[selectedStarter].weapon);
+    const { weapon } = starterChoices[selectedStarter];
+    starterChoices = [];
+    newGame(false, weapon);
+  };
+  get('starter-reroll').onclick = () => {
+    if (screen !== 'select' || carry < economyTuning.starterReroll) return;
+    const pool = weapons.filter(({ id }) => id !== 'deception');
+    const candidates = starterWeapons.map(() => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    carry -= economyTuning.starterReroll;
+    renderStarterChoices(candidates);
+    renderStarterCredit();
+    sound('reroll');
+    if (get('starter-reroll').disabled) starterChoices[0].button.focus();
   };
   get('pause').onclick = get('resume').onclick = togglePause;
   get('pause-guide').onclick = () => {
@@ -5784,7 +5810,7 @@
   });
   document.addEventListener('click', (event) => {
     const control = event.target.closest?.('button, [role="button"]');
-    if (control && !control.disabled && !['buy', 'reroll'].includes(control.id)) sound('ui');
+    if (control && !control.disabled && !['buy', 'reroll', 'starter-reroll'].includes(control.id)) sound('ui');
   });
 
   window.addEventListener('keyup', (event) => {

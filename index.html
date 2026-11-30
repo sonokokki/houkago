@@ -1625,8 +1625,7 @@
     for (const key of ['volleys', 'repeats', 'effects', 'enemies', 'shots', 'hazards', 'coins', 'particles', 'queue', 'hitLabels']) game[key] = [];
     game.shakes = [];
     game.boost = 0;
-    game.copyBoostPending = false;
-    game.history = { normal: null, enhanced: null };
+    initializeAttackHistory();
     resetAbilityBuffs();
     game.feedback = { graze: 0, sp: 0, heal: 0, coin: 0, shock: 0 };
     game.autoSp = 0;
@@ -1774,6 +1773,15 @@
     return { spec: weapon.spec, level: weapon.level };
   }
 
+  function initializeAttackHistory() {
+    const canCopy = (weapon) => weapon && weapon.spec.id !== 'deception';
+    const subs = subWeapons();
+    const source = canCopy(game.main) ? game.main :
+      game.loadout.find((weapon) => canCopy(weapon) && subs.includes(weapon)) ?? game.loadout.find(canCopy);
+    const initial = source ? { spec: source.spec, level: source.level } : { spec: starterWeapons[0], level: 1 };
+    game.history = { normal: initial, enhanced: initial };
+  }
+
   function timingScale(weapon) {
     return weapon.spec.id === 'deception' ? copyRate[weapon.level - 1] : 1;
   }
@@ -1796,16 +1804,16 @@
       return;
     }
     game.history.enhanced = source;
+    updateCopyCt();
+  }
+
+  function updateCopyCt() {
     const copy = game.loadout.find((weapon) => weapon?.spec.id === 'deception');
     if (!copy) return;
-    const limit = enhancedCt(copy, source);
-    const remaining = copy.ctLimit ? copy.cooldown / copy.ctLimit : 1;
+    const limit = enhancedCt(copy);
+    const remaining = copy.ctLimit ? clamp(copy.cooldown / copy.ctLimit, 0, 1) : 1;
     copy.ctLimit = limit;
     copy.cooldown = limit * remaining;
-    if (game.copyBoostPending && game.boost > 0) {
-      game.copyBoostPending = false;
-      activateEnhanced([copy]);
-    }
   }
 
   function startShake(event, angle = 0) {
@@ -2128,7 +2136,6 @@
       game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
     } else {
       game.boost = specialTuning.boostTime;
-      game.copyBoostPending = !game.history.enhanced;
       startShake('boost', Math.PI);
       activateEnhanced(game.loadout.filter(Boolean));
     }
@@ -6162,6 +6169,8 @@
       select.onchange = () => {
         const hp = maxHp();
         game.upgrades[spec.id] = Number(select.value);
+        initializeAttackHistory();
+        updateCopyCt();
         updateDebugVitals(hp);
       };
       debugSlots.upgrades.push({ id: spec.id, select });
@@ -6213,6 +6222,8 @@
       debug.abilitySlots[index] = id;
       if (id) game.abilities.set(id, level);
     }
+    initializeAttackHistory();
+    updateCopyCt();
     refreshDebugEquipment();
     updateDebugVitals(hp);
   }

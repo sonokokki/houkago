@@ -770,6 +770,7 @@
     graze: .42, sp: .7, heal: .8, coin: .8, shock: .5,
     flash: .09, impact: .15, erased: .18, enemyBreak: .38, playerBreak: 1.05,
   };
+  const supportRing = { gap: 9, width: 1.5, spin: .65, flash: .12, color: '#7ce4c9' };
   const enemyTuning = {
     lateFormationChance: .66, rankOneCutoff: [.16, .34, .68], rankTwoChance: .24, rankStartPhase: 3,
     waveJitter: [-.2, .35], intraSectorWaveStep: .10, waveAmplitude: 44, waveFrequency: 4,
@@ -3124,8 +3125,12 @@
     return pointAt(high);
   }
 
+  function supportingEnemy(enemy, candidates = game.enemies) {
+    return candidates.find((other) => other !== enemy && other.type === 'support' && other.hp > 0 && distance(other, enemy) < other.aura);
+  }
+
   function damageEnemy(enemy, amount, weapon, impact = null) {
-    const shield = game.enemies.find((other) => other !== enemy && other.type === 'support' && other.hp > 0 && distance(other, enemy) < other.aura);
+    const shield = supportingEnemy(enemy);
     const dealt = Math.min(enemy.hp, amount * (shield ? 1 - shield.shield : 1));
     if (dealt <= 0) return;
     if (weapon) weapon.damage += dealt;
@@ -3137,6 +3142,7 @@
       stats.hits += 1;
     }
     enemy.flash = feedbackTuning.flash;
+    if (shield) enemy.supportFlash = supportRing.flash;
     if (impact) addEffect({ color: '#ffffff' }, 'impact', feedbackTuning.impact, { x: impact.x, y: impact.y });
     if (game.preview) return;
     addHitLabel(enemy, dealt, '#d9f7f2');
@@ -3177,6 +3183,7 @@
     for (const key of Object.keys(game.feedback)) game.feedback[key] = Math.max(0, game.feedback[key] - dt);
     for (const enemy of game.enemies) {
       if (enemy.flash > 0) enemy.flash = Math.max(0, enemy.flash - dt);
+      if (enemy.supportFlash > 0) enemy.supportFlash = Math.max(0, enemy.supportFlash - dt);
     }
     for (const part of game.particles) {
       part.x += part.vx * dt;
@@ -5027,6 +5034,26 @@
     ctx.restore();
   }
 
+  function drawSupportRing(enemy) {
+    const bodyRadius = enemy.radius ?? Math.max(...dfBodyRegions.flatMap(({ points }) => points.map(([x, y]) => Math.hypot(x, y))));
+    const radius = bodyRadius + supportRing.gap;
+    const angle = game.time * supportRing.spin;
+    const bright = enemy.supportFlash > 0;
+    ctx.save();
+    ctx.strokeStyle = bright ? '#d7fff5' : supportRing.color;
+    ctx.shadowColor = supportRing.color;
+    ctx.shadowBlur = bright && !settings.reduced ? 10 : 3;
+    ctx.lineWidth = supportRing.width;
+    ctx.lineCap = 'round';
+    for (let segment = 0; segment < 3; segment += 1) {
+      const start = angle + segment * Math.PI * 2 / 3;
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, radius, start, start + Math.PI * .46);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   const transportHull = new Path2D('M-22 -18H22L29 -5V12L16 25H-16L-29 12V-5Z');
   const transportPanels = new Path2D('M-23 -5H-19M19 -5H23M-8 19H8');
 
@@ -5126,8 +5153,10 @@
     }
     ctx.globalAlpha = 1;
     drawIncoming();
+    const supports = game.enemies.filter((enemy) => enemy.type === 'support' && enemy.hp > 0);
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0) continue;
+      if (supportingEnemy(enemy, supports)) drawSupportRing(enemy);
       if (enemy.type === 'boss') { drawBoss(enemy); continue; }
       if (enemy.type === 'turret') { drawTurret(enemy); continue; }
       if (enemy.type === 'dummy') {

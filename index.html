@@ -3809,8 +3809,8 @@
     return game.loadout[index]?.spec;
   }
 
-  function formatValue(value, suffix) {
-    return `${Number(value.toFixed(2))}${suffix}`;
+  function formatValue(value, suffix, decimals = 2) {
+    return `${Number(value.toFixed(decimals))}${suffix}`;
   }
 
   function beforeAfter(format, level, showNext) {
@@ -3831,6 +3831,71 @@
 
   function weaponDetails(item) {
     return [['通常攻撃', item.text], ['強化攻撃', item.specialText]];
+  }
+
+  function weaponPerformance(item, level) {
+    const copied = item.id === 'deception';
+    const normal = copied ? game.history.normal : { spec: item, level };
+    const enhanced = copied ? game.history.enhanced : { spec: item, level };
+    const scale = timingScale({ spec: item, level });
+    const metrics = [
+      ['通常CT', normalAttackInterval(normal.spec, normal.level) * scale, '秒'],
+      ['強化CT', baseEnhancedCt(enhanced.spec, enhanced.level) * scale, '秒'],
+    ];
+    if (copied) return metrics;
+    metrics.unshift(['基本威力', item.damage * levelPower(level), '']);
+    const profile = weaponTuning[item.attack];
+    const normalStage = weaponStage(level, false);
+    const enhancedStage = weaponStage(level, true);
+
+    if (item.pattern) {
+      metrics.push(['通常弾数', volleyCount(item, level, false) * volleyAngles(item, level, false).length, '発'],
+        ['強化1斉射の弾数', volleyAngles(item, level, true).length, '発']);
+      if (item.normalOuterAngle) {
+        metrics.push(['通常弾の最大角度', Math.max(...volleyAngles(item, level, false)), ' rad']);
+      }
+      if (item.homing) {
+        metrics.push(['強化弾の最大角度', item.special.outerAngle[enhancedStage], ' rad'],
+          ['強化弾の探索距離', weaponTuning.homingRange.enhanced[enhancedStage], ' px']);
+      }
+    }
+    if (item.special.volleys !== 1) metrics.push(['強化の斉射・攻撃回数', volleyCount(item, level, true), '回']);
+    if (profile?.radius) {
+      const dimension = item.attack === 'vertical' || item.attack === 'laser' ? '半幅' : '半径';
+      metrics.push([`通常判定${dimension}`, profile.radius[0][normalStage], ' px'],
+        [`強化判定${dimension}`, profile.radius[1][enhancedStage], ' px']);
+    }
+    if (item.attack === 'sword') {
+      metrics.push(['強化2段目の半径', profile.enhancedSecondRadius[enhancedStage], ' px']);
+    } else if (item.attack === 'laser') {
+      metrics.push(['強化レーザーの長さ', profile.length[1][enhancedStage], ' px']);
+    } else if (item.attack === 'stigma') {
+      metrics.push(['強化領域の持続時間', profile.life[1][enhancedStage], '秒']);
+    } else if (item.attack === 'chain') {
+      metrics.push(['強化弾数', profile.enhancedCount[enhancedStage], '発'],
+        ['通常探索距離', profile.range[0][normalStage], ' px'], ['強化探索距離', profile.range[1][enhancedStage], ' px'],
+        ['通常1発の最大命中数', profile.hops[0][normalStage], '体'], ['強化1発の最大命中数', profile.hops[1][enhancedStage], '体']);
+    } else if (item.attack === 'punish') {
+      metrics.push(['通常弾数', profile.count[0][normalStage], '発'], ['強化弾数', profile.count[1][enhancedStage], '発']);
+    }
+    return metrics;
+  }
+
+  function weaponPreviewDetails(item, level, compare) {
+    const metrics = weaponPerformance(item, level);
+    const format = (value, unit) => formatValue(value, unit, 3);
+    if (!compare) return [
+      ...weaponDetails(item),
+      ...metrics.map(([label, value, unit]) => [label, format(value, unit)]),
+      ['レベル', `Lv.${level}`],
+    ];
+    const next = weaponPerformance(item, level + 1);
+    const rows = [['レベル', `Lv.${level} → Lv.${level + 1}`]];
+    metrics.forEach(([label, value, unit], index) => {
+      const [, upgraded] = next[index];
+      if (value !== upgraded) rows.push([label, `${format(value, unit)} → ${format(upgraded, unit)}`]);
+    });
+    return rows;
   }
 
   function effectDetails(item, level, showNext) {
@@ -3884,30 +3949,13 @@
     const compare = demoAbility ? level < item.max : showNext;
     const levelName = (lv) => `Lv.${lv}`;
     let rows;
-    if (item.id === 'deception') {
-      const rate = (lv) => formatValue(copyRate[lv - 1] * 100, '%');
-      rows = [
-        ...weaponDetails(item),
-        ['発動条件', '対応する攻撃の履歴があるとき'],
-        ['発動間隔・CT', `コピー元の${beforeAfter(rate, level || 1, !!level && showNext)}`],
-      ];
-    } else if (demoWeapon) {
-      const damage = (lv) => formatValue(item.damage * levelPower(lv), '');
-      const interval = (lv) => formatValue(normalAttackInterval(item, lv), '秒');
-      const ct = (lv) => formatValue(baseEnhancedCt(item, lv), '秒');
-      rows = [
-        ...weaponDetails(item),
-        ['基本威力', beforeAfter(damage, level || 1, !!level && showNext)],
-        ['通常攻撃間隔', beforeAfter(interval, level || 1, !!level && showNext)],
-        ['強化CT', beforeAfter(ct, level || 1, !!level && showNext)],
-      ];
+    if (demoWeapon) {
+      rows = weaponPreviewDetails(item, level || 1, Boolean(level && showNext));
     } else {
       rows = effectDetails(item, level, compare);
-    }
-    if (demoWeapon) {
-      rows.push(['レベル', beforeAfter(levelName, level || 1, !!level && showNext)]);
-    } else if (selection.type !== 'stock' || item.type === 'ability') {
-      rows.push(['レベル', beforeAfter((lv) => demoAbility && lv === 0 ? '未取得' : levelName(lv), level, compare)]);
+      if (selection.type !== 'stock' || item.type === 'ability') {
+        rows.push(['レベル', beforeAfter((lv) => demoAbility && lv === 0 ? '未取得' : levelName(lv), level, compare)]);
+      }
     }
     renderDetailRows(details, rows);
     if (purchasing) {
@@ -3986,9 +4034,8 @@
     const loop = seconds % weaponPreviewTiming.period;
     const copied = item.id === 'deception';
     const enhanced = loop >= weaponPreviewTiming.normal;
-    const fallback = { spec: weapons[0], level: 1 };
-    const source = copied ? game.history[enhanced ? 'enhanced' : 'normal'] ?? fallback : null;
-    const alternate = copied ? game.history[enhanced ? 'normal' : 'enhanced'] ?? fallback : null;
+    const source = copied ? game.history[enhanced ? 'enhanced' : 'normal'] : null;
+    const alternate = copied ? game.history[enhanced ? 'normal' : 'enhanced'] : null;
     const buying = type === 'stock' && !game.shop.stock[index].sold;
     const level = ownedWeapon(item.id)?.level ?? 0;
     const previewLevel = source?.level ?? level + Number(buying);

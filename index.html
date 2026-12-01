@@ -1110,7 +1110,7 @@
   ];
   const consumables = [
     { id: 'heal', name: 'HP回復', fraction: .15, description: (fraction) => `最大HPの${fraction * 100}%を回復`, price: 7, detail: [['発動', '購入直後']] },
-    { id: 'barrier', name: 'バリア', fraction: .1, description: (fraction) => `被ダメージを${fraction * 100}%軽減`, price: 8, detail: [['持続', '次のフェイズ終了まで']] },
+    { id: 'barrier', name: 'バリア', fraction: .2, description: (fraction) => `被ダメージを${fraction * 100}%軽減`, price: 8, detail: [['持続', '次のフェイズ終了まで']] },
   ];
   const barrierReduction = consumables.find(({ id }) => id === 'barrier').fraction;
   const abilitySpecs = Object.fromEntries(abilities.map((item) => [item.id, item]));

@@ -2139,46 +2139,54 @@
     return enhanced ? enhancedSecondSweep : secondSweep;
   }
 
-  function sectorPoints(radius, from, to) {
-    const segments = Math.ceil(Math.abs(to - from) / (Math.PI / 120));
-    return [[0, 0], ...Array.from({ length: segments + 1 }, (_, i) => {
-      const angle = from + (to - from) * i / segments;
-      return [Math.cos(angle) * radius, Math.sin(angle) * radius];
-    })];
+  function sectorAngleIncludes(x, y, low, high) {
+    const angle = Math.atan2(y, x);
+    return angle >= low - 1e-9 && angle <= high + 1e-9;
   }
 
-  function convexShapesOverlap(a, b) {
-    for (const outline of [a, b]) {
-      for (let i = 0; i < outline.length; i += 1) {
-        const [x, y] = outline[i];
-        const [nextX, nextY] = outline[(i + 1) % outline.length];
-        const nx = y - nextY, ny = nextX - x;
-        const projections = (shape) => shape.map(([px, py]) => px * nx + py * ny);
-        const first = projections(a), second = projections(b);
-        if (Math.max(...first) < Math.min(...second) || Math.max(...second) < Math.min(...first)) return false;
+  function sectorHitsPolygon(origin, radius, low, high, center, region) {
+    if (polygonTouches(origin, center, region, 0)) return true;
+    const radiusSquared = radius * radius;
+    const vertices = region.points.map(([x, y]) => ({ x: x + center.x - origin.x, y: y + center.y - origin.y }));
+    if (vertices.some(({ x, y }) => x * x + y * y <= radiusSquared && sectorAngleIncludes(x, y, low, high))) return true;
+    for (const angle of [low, high]) {
+      const tip = { x: origin.x + Math.cos(angle) * radius, y: origin.y + Math.sin(angle) * radius };
+      if (sweptPolygonHitTime(origin, tip, center, region, 0) <= 1) return true;
+    }
+    // The remaining intersections can only be on the outer circular arc.
+    for (const [i, a] of vertices.entries()) {
+      const b = vertices[(i + 1) % vertices.length];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      if (!length) continue;
+      const dot = a.x * dx + a.y * dy;
+      const discriminant = dot * dot - length * (a.x * a.x + a.y * a.y - radiusSquared);
+      if (discriminant < 0) continue;
+      const root = Math.sqrt(discriminant);
+      for (const t of [(-dot - root) / length, (-dot + root) / length]) {
+        if (t >= 0 && t <= 1 && sectorAngleIncludes(a.x + dx * t, a.y + dy * t, low, high)) return true;
       }
     }
-    return true;
+    return false;
   }
 
-  function sectorHitsEnemy(origin, radius, from, to, enemy, outline) {
+  function sectorHitsEnemy(origin, radius, from, to, enemy) {
+    const low = Math.min(from, to), high = Math.max(from, to);
     if (enemy.type === 'turret' || enemy.kind === 'df') {
-      const overlaps = (point, { points }) => convexShapesOverlap(outline, points.map(([x, y]) => [point.x + x, point.y + y]));
+      const overlaps = (point, region) => sectorHitsPolygon(origin, radius, low, high, point, region);
       if (enemy.kind === 'df') return dfBodyRegions.some((region) => overlaps(enemy, region)) ||
         enemy.armor.some((part) => overlaps(part, dfArmorRegion));
       const { left, right, top, bottom } = turretHitBounds(enemy);
-      return convexShapesOverlap(outline, [[left, top], [right, top], [right, bottom], [left, bottom]]);
+      return overlaps({ x: 0, y: 0 }, polygonRegion([[left, top], [right, top], [right, bottom], [left, bottom]]));
     }
     const dx = enemy.x - origin.x, dy = enemy.y - origin.y;
     if (Math.hypot(dx, dy) > radius + enemy.radius) return false;
-    const angle = Math.atan2(dy, dx);
-    if (angle >= Math.min(from, to) && angle <= Math.max(from, to)) return true;
+    if (sectorAngleIncludes(dx, dy, low, high)) return true;
     return [from, to].some((edge) => segmentDistanceSquared(enemy, origin.x, origin.y,
       origin.x + Math.cos(edge) * radius, origin.y + Math.sin(edge) * radius) <= enemy.radius ** 2);
   }
 
   function strikeSword(attack, radius, from, to) {
-    const outline = sectorPoints(radius, from, to).map(([x, y]) => [attack.x + x, attack.y + y]);
     if (game.debug?.hitbox) {
       const path = new Path2D();
       path.moveTo(attack.x, attack.y);
@@ -2186,7 +2194,7 @@
       path.closePath();
       recordDebugHitbox(path);
     }
-    damageArea(attack, (enemy) => sectorHitsEnemy(attack, radius, from, to, enemy, outline),
+    damageArea(attack, (enemy) => sectorHitsEnemy(attack, radius, from, to, enemy),
       attack.index === 0 ? (enemy) => pullIntoSecondSlash(attack, enemy) : undefined);
   }
 

@@ -766,9 +766,9 @@
     punish: { life: 1.1, count: [[1, 3], [7, 9, 11]], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
     ricochet: { speed: [480, 600], radius: [7, 10], life: [4, [6, 7, 8]], normalAngle: 30,
       enhancedAngles: [[15], [-20, 20], [-55, 12, 55]], flash: .10 },
-    boomerang: { normalRadius: [12, 15.6], enhancedRadius: 22, duration: 2.4, speedPerCatch: .10,
-      damagePerCatch: [.25, .35, .45], radiusPerCatch: .15, growthCap: 4,
-      catchRadius: 24, forward: [280, 480], bulge: [60, 160] },
+    boomerang: { normalRadius: [12, 15.6], enhancedRadius: 22, duration: 2.4, speedPerCatch: .05,
+      damagePerCatch: [.40, .50, .60], damageGrowthCap: 4,
+      catchRadius: 36, returnEndX: -24, forward: [280, 480], bulge: [60, 160] },
     sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, moveTime: .15, radius: [[70, 86], [70, 78, 86]], enhancedSecondRadius: [110, 145, 180], thickness: [22, 29],
       firstSweep: [2 * Math.PI / 3, -Math.PI / 6], secondSweep: [-2 * Math.PI / 3, Math.PI / 6],
       enhancedSecondSweep: [Math.PI / 3, -2 * Math.PI / 3] },
@@ -782,6 +782,7 @@
     blast: { flash: [.19, .43], wave: [.49, .78], core: .38, secondDelay: .07, secondWave: .62 },
     vertical: { aim: .22, beam: [.62, .77] },
     punish: { opening: .20, dissolve: .04, reform: .05, overlap: .02 },
+    boomerang: { normal: '#789ab7', core: '#06090e', catchColors: ['#789ab7', '#508cff', '#9364ec', '#db477e', '#ff394b'] },
     copy: { core: '#080a10', edge: '#d9baff', glow: '#a579e8' },
   };
   const basicPreviewTiming = { period: 3.5, change: 1.2, duration: .5 };
@@ -876,7 +877,7 @@
     { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', attack: 'punish', interval: 1.7, damage: 47, ct: 10.5, special: { volleys: 1 } },
     { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', attack: 'sword', interval: 2, damage: 35, ct: 10.5, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
     { id: 'ricochet', price: 15, name: '傘影', text: '画面端で反射する貫通金属弾', specialText: 'Lvに応じて大型の反射弾を1〜3発発射', color: '#b9c2c9', attack: 'ricochet', interval: 2.5, damage: 16, ct: 12, special: { volleys: 1 } },
-    { id: 'boomerang', price: 17, name: '寝ても覚めても', text: '貫通ブーメラン。戻ってくる弾をキャッチすると加速して再投擲', specialText: '大型ブーメラン。キャッチで加速し、4回まで威力と範囲も増加', color: '#a8bedc', attack: 'boomerang', interval: 4, damage: 30, ct: 12, special: { volleys: 1 } },
+    { id: 'boomerang', price: 17, name: '寝ても覚めても', text: '貫通ブーメラン。戻ってくる弾をキャッチすると加速して再投擲', specialText: '大型ブーメラン。キャッチで加速し、4回目まで威力が上がり、弾の色も変わる', color: '#a8bedc', attack: 'boomerang', interval: 4, damage: 30, ct: 12, special: { volleys: 1 } },
     { id: 'deception', price: 17, name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff' },
   ];
   const starterWeapons = ['rapid', 'spread', 'homing'].map((id) => weapons.find((weapon) => weapon.id === id));
@@ -3521,11 +3522,11 @@
   }
 
   function boomerangPath(origin) {
-    const { catchRadius, forward, bulge } = weaponTuning.boomerang;
+    const { returnEndX, forward, bulge } = weaponTuning.boomerang;
     const bend = (Math.random() < .5 ? -1 : 1) * random(...bulge);
     const advance = random(...forward);
     const turn = { x: origin.x + advance, y: origin.y + bend * .35 };
-    const returnPoint = { x: -catchRadius, y: origin.y - bend };
+    const returnPoint = { x: returnEndX, y: origin.y - bend };
     const points = [{ ...origin, at: 0 }];
     const append = (point) => {
       const last = points.at(-1);
@@ -3550,12 +3551,12 @@
     const { x, y } = game.player;
     const { enhanced, level } = shot;
     const stage = weaponStage(level, enhanced);
-    const growth = Math.min(shot.catches, profile.growthCap);
+    const growth = Math.min(shot.catches, profile.damageGrowthCap);
     const life = profile.duration / (1 + profile.speedPerCatch * shot.catches);
     const path = boomerangPath({ x, y });
     const enhancedPower = weaponTuning.enhancedPower * (1 + profile.damagePerCatch[stage] * growth);
     const damage = shot.spec.damage * levelPower(level) * shot.multiplier * damageMultiplier() * (enhanced ? enhancedPower : 1);
-    const radius = enhanced ? profile.enhancedRadius * (1 + profile.radiusPerCatch * growth) : profile.normalRadius[stage];
+    const radius = enhanced ? profile.enhancedRadius : profile.normalRadius[stage];
     Object.assign(shot, { x, y, path, damage, life, speed: path.length / life, at: 0, returning: false, nextPoint: 1,
       radius });
     shot.hits.clear();
@@ -5017,8 +5018,7 @@
     const stigmaRadius = item.attack === 'stigma' ? weaponTuning.stigma.radius[1][index] : 0;
     // The sword's flash can reach beyond the trail's radius.
     const swordReach = item.attack === 'sword' ? weaponTuning.sword.enhancedSecondRadius[index] * 1.34 : 0;
-    const boomerangReach = item.attack === 'boomerang' ? weaponTuning.boomerang.bulge[1] +
-      weaponTuning.boomerang.enhancedRadius * (1 + weaponTuning.boomerang.radiusPerCatch * weaponTuning.boomerang.growthCap) : 0;
+    const boomerangReach = item.attack === 'boomerang' ? weaponTuning.boomerang.bulge[1] + weaponTuning.boomerang.enhancedRadius : 0;
     const reach = Math.max(blastRadius, stigmaRadius, swordReach, boomerangReach);
     return Math.max(previewArena.height, 2 * reach + 4);
   }
@@ -5866,8 +5866,11 @@
   }
 
   function drawBoomerang(target, shot) {
-    const { x, y, radius, path, enhanced, copied } = shot;
+    const { x, y, radius, path, enhanced, copied, catches } = shot;
     const arena = game.arena ?? battleArena;
+    const { normal, core, catchColors } = weaponVisuals.boomerang;
+    const enhancedColor = catchColors[Math.min(catches, catchColors.length - 1)];
+    const outline = copied ? weaponVisuals.copy.edge : enhanced ? enhancedColor : normal;
     target.save();
     target.clip(hitboxRect(0, 0, arena.width, arena.height));
     target.translate(x, y);
@@ -5876,16 +5879,15 @@
     target.scale(scale, scale);
     const alpha = target.globalAlpha;
     target.lineJoin = 'round';
-    target.fillStyle = copied ? weaponVisuals.copy.core : enhanced ? '#06090e' : '#789ab7';
+    target.fillStyle = copied ? weaponVisuals.copy.core : enhanced ? core : normal;
     if (!enhanced) target.globalAlpha = alpha * .23;
     target.fill(boomerangBody);
     target.globalAlpha = alpha;
-    target.strokeStyle = copied ? weaponVisuals.copy.edge : '#789ab7';
+    target.strokeStyle = outline;
     target.lineWidth = enhanced ? 2.8 : 1.6;
     target.stroke(boomerangBody);
     if (enhanced) {
       target.globalAlpha = alpha * .6;
-      target.strokeStyle = copied ? weaponVisuals.copy.edge : '#9bbbd4';
       target.lineWidth = .8;
       target.stroke(boomerangInset);
     }

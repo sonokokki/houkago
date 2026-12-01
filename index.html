@@ -786,6 +786,7 @@
     copy: { core: '#080a10', edge: '#d9baff', glow: '#a579e8' },
   };
   const basicPreviewTiming = { period: 3.5, change: 1.2, duration: .5 };
+  const consumablePreviewTiming = { period: 3.5, shotAt: .35, effectAt: 1.2, flashDuration: .22 };
   const weaponPreviewTiming = { normal: 2, period: 4.65, leadIn: .14 };
   const dodgeRingColors = ['#80edd3', '#99aaff', '#f7ca79'];
   const feedbackTuning = {
@@ -4560,8 +4561,9 @@
     const demoWeapon = !!item && (item.type === 'weapon' || selection.type === 'ownedWeapon');
     const demoUpgrade = item?.type === 'basic';
     const demoAbility = item?.type === 'ability' || selection?.type === 'ownedAbility';
-    demo.hidden = !(demoWeapon || demoUpgrade || demoAbility);
-    demo.setAttribute('aria-label', demoAbility ? `${item.name}の効果デモ` :
+    const demoConsumable = item?.type === 'consumable';
+    demo.hidden = !(demoWeapon || demoUpgrade || demoAbility || demoConsumable);
+    demo.setAttribute('aria-label', demoAbility || demoConsumable ? `${item.name}の効果デモ` :
       demoUpgrade ? `${item.name}の強化前後のデモ` : '攻撃デモ');
     buy.hidden = !purchasing;
     for (const card of get('shop').querySelectorAll('[data-item]')) {
@@ -4661,6 +4663,10 @@
       drawAbilityPreview(item, itemLevel(item), seconds);
       return;
     }
+    if (item.type === 'consumable') {
+      drawConsumablePreview(item, seconds);
+      return;
+    }
     const copied = item.id === 'deception';
     const timing = copied ? weaponDemoTiming(game.history.normal.spec, game.history.enhanced.spec) : weaponDemoTiming(item);
     const loop = seconds % timing.period;
@@ -4695,6 +4701,61 @@
     target.fillRect(x, y, width, 6);
     target.fillStyle = color;
     target.fillRect(x, y, width * clamp(fill, 0, 1), 6);
+  }
+
+  function drawConsumablePreview(item, seconds) {
+    const target = demoCtx;
+    const { width, height } = previewSize;
+    const { period, shotAt, effectAt, flashDuration } = consumablePreviewTiming;
+    const time = Math.max(0, seconds) % period;
+    const effectAge = time - effectAt;
+    const exampleHp = tuning.hp;
+    prepareCanvas(target, width, height);
+    target.clearRect(0, 0, width, height);
+    if (item.id === 'heal') {
+      demoFrame(target, 5, 5, 310, 102, false);
+      const progress = clamp(effectAge / feedbackTuning.heal, 0, 1);
+      const healed = exampleHp * item.fraction * progress;
+      const hp = exampleHp / 2 + healed;
+      demoLabel(target, 'HP', 22, 24, 12);
+      demoLabel(target, `${Math.round(hp)} / ${exampleHp}`, 230, 24, 12);
+      previewBar(target, 22, 31, 276, .5, '#d97578');
+      target.fillStyle = '#70e0b3';
+      target.fillRect(160, 31, 276 * healed / exampleHp, 6);
+      if (effectAge >= 0 && effectAge < feedbackTuning.heal) {
+        drawHealFeedback(target, 160, 65, feedbackTuning.heal - effectAge);
+      }
+      drawShip(target, 'rapid', 160, 65, previewShipScale);
+      if (healed > 0) demoLabel(target, `+${Math.round(healed)} HP`, 227, 94, 15, '#70e0b3');
+      return;
+    }
+
+    const hit = effectAge >= 0;
+    const flash = hit ? clamp(1 - effectAge / flashDuration, 0, 1) : 0;
+    const projectileDamage = 20;
+    for (const [x, protectedShip] of [[5, false], [165, true]]) {
+      demoFrame(target, x, 5, 150, 102, false);
+      const color = protectedShip ? '#75dfc6' : '#f16c79';
+      const damage = projectileDamage * (protectedShip ? 1 - item.fraction : 1);
+      const hp = exampleHp - (hit ? damage : 0);
+      demoLabel(target, protectedShip ? 'WITH BARRIER' : 'NORMAL', x + 9, 22, 11, protectedShip ? color : '#deebe9');
+      demoLabel(target, `HP ${formatValue(hp, '')}`, x + 103, 22, 10);
+      previewBar(target, x + 9, 29, 132, hp / exampleHp, '#d97578');
+      const shipX = x + 58;
+      const shipY = 65;
+      if (protectedShip) {
+        disc(target, shipX, shipY, 22, `rgb(117 223 198 / ${.07 + .17 * flash})`);
+        feedbackRing(target, shipX, shipY, 22, color, 1.5);
+        if (flash > 0) feedbackRing(target, shipX, shipY, 22, '#cafff2', 3, flash);
+      }
+      if (time >= shotAt && !hit) {
+        const progress = (time - shotAt) / (effectAt - shotAt);
+        disc(target, x + 133 - 75 * progress, shipY, 5, '#ff857f');
+      }
+      drawShip(target, 'rapid', shipX, shipY, previewShipScale, 1, 1, flash > 0 && !protectedShip ? '#ff7777' : null);
+      if (hit) demoLabel(target, formatValue(-damage, ''), x + 12, 98, 16, color);
+      if (protectedShip) demoLabel(target, `DMG -${formatValue(item.fraction * 100, '%')}`, x + 74, 98, 11, color);
+    }
   }
 
   function drawAbilityExample(target, item, level, seconds) {
@@ -6172,15 +6233,27 @@
     ctx.restore();
   }
 
-  function feedbackRing(x, y, radius, color, width, alpha = 1) {
-    ctx.save();
-    ctx.globalAlpha *= alpha;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.stroke();
-    ctx.restore();
+  function feedbackRing(target, x, y, radius, color, width, alpha = 1) {
+    target.save();
+    target.globalAlpha *= alpha;
+    target.beginPath();
+    target.arc(x, y, radius, 0, Math.PI * 2);
+    target.strokeStyle = color;
+    target.lineWidth = width;
+    target.stroke();
+    target.restore();
+  }
+
+  function drawHealFeedback(target, x, y, remaining) {
+    const fraction = remaining / feedbackTuning.heal;
+    target.save();
+    const glow = target.createRadialGradient(x, y, 0, x, y, 48);
+    glow.addColorStop(0, `rgb(125 235 169 / ${.35 * fraction})`);
+    glow.addColorStop(1, '#7deba900');
+    target.fillStyle = glow;
+    target.fillRect(x - 48, y - 48, 96, 96);
+    target.restore();
+    feedbackRing(target, x, y, 28 + 8 * (1 - fraction), '#7deba9', 1.5, fraction);
   }
 
   function drawShockFeedback() {
@@ -6190,7 +6263,7 @@
       const elapsed = age - delay;
       if (elapsed < 0) continue;
       const { x, y } = game.player;
-      feedbackRing(x, y, Math.min(90, 90 * elapsed / .36), '#a4e6ff', width,
+      feedbackRing(ctx, x, y, Math.min(90, 90 * elapsed / .36), '#a4e6ff', width,
         game.feedback.shock / (feedbackTuning.shock - delay));
     }
   }
@@ -6200,19 +6273,9 @@
     const { heal, graze } = game.feedback;
     if (graze > 0) {
       const fraction = graze / feedbackTuning.graze;
-      feedbackRing(x, y, 14 + 34 * fraction, '#a4e6ff', 2, fraction);
+      feedbackRing(ctx, x, y, 14 + 34 * fraction, '#a4e6ff', 2, fraction);
     }
-    if (heal > 0) {
-      const fraction = heal / feedbackTuning.heal;
-      ctx.save();
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, 48);
-      glow.addColorStop(0, `rgb(125 235 169 / ${.35 * fraction})`);
-      glow.addColorStop(1, '#7deba900');
-      ctx.fillStyle = glow;
-      ctx.fillRect(x - 48, y - 48, 96, 96);
-      ctx.restore();
-      feedbackRing(x, y, 28 + 8 * (1 - fraction), '#7deba9', 1.5, fraction);
-    }
+    if (heal > 0) drawHealFeedback(ctx, x, y, heal);
     const boost = game.boost > 0;
     if (boost || game.zanshin > 0 || game.rage > 0) {
       const count = boost ? 3 : 2;

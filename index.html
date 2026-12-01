@@ -5625,6 +5625,18 @@
   const armorPlate = new Path2D('M-23 -48L-32 -66L-18 -80H18L32 -66L23 -48Z');
   const armorPlateDetail = new Path2D('M-15 -63H15');
 
+  // C4の外形見本。判定の寸法はここでは使わない。
+  const fortressArt = {
+    referenceRadius: 64,
+    hull: new Path2D('M-45 -20L32 -35L64 0L32 35L-45 20L-65 0Z'),
+    core: new Path2D('M-30 -12H22L36 0L22 12H-30Z'),
+    muzzle: new Path2D('M-77 -8H-39V8H-77Z'),
+    turretHull: new Path2D('M-65 25L-88 -1L-55 -25L39 -25L70 8L35 25Z'),
+    turretInset: new Path2D('M-55 13L-66 -1L-47 -14H29L46 6Z'),
+    turretMuzzle: new Path2D('M-91 -8H-52V6H-91Z'),
+    turretGrille: new Path2D('M-38 -5H18'),
+  };
+
   function polygonPath(points) {
     const path = new Path2D();
     path.moveTo(...points[0]);
@@ -5708,14 +5720,20 @@
     const charge = boss.attack ? 0 : clamp(1 - wait / .38, 0, 1);
     const rim = charge > 0 ? '#ffd1ce' : color;
     if (boss.kind === 'fortress') {
-      outline([[x - 42, y - 57], [x + 42, y - 42], [x + 54, y], [x + 42, y + 42], [x - 42, y + 57], [x - 59, y]], rim, '#392a28', 2);
-      polygon(x, y, 30 + charge * 5, 6, Math.PI / 6, '#ffdb9e', '#70533a');
-      for (let i = tier; i < 2; i += 1) {
-        const offset = 34 + i * 8;
-        ctx.fillStyle = color;
-        ctx.fillRect(x - 26, y - offset, 53 - i * 10, 3);
-        ctx.fillRect(x - 26, y + offset, 53 - i * 10, 3);
-      }
+      const scale = boss.radius / fortressArt.referenceRadius;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = `${color}33`;
+      ctx.fill(fortressArt.hull);
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 2;
+      ctx.stroke(fortressArt.hull);
+      ctx.fillStyle = rim;
+      ctx.fill(fortressArt.core);
+      ctx.fillStyle = '#ffe6af';
+      ctx.fill(fortressArt.muzzle);
+      ctx.restore();
       return;
     }
     const plates = armorPlateCounts[tier];
@@ -5741,16 +5759,24 @@
 
   function drawTurret(turret) {
     const { x, y, boss, hp, maxHp, color } = turret;
-    const angle = Math.atan2(game.player.y - y, game.player.x - x);
     const stroke = turret.flash > 0 ? '#ffffff' : boss.attack?.beams.some((beam) => beam.origin() === turret) ? '#fff2cc' : color;
     const scale = bossTuning.fortress.turretScale;
-    polygon(x, y, 22 * scale, 4, Math.PI / 4, stroke, '#382b28');
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(angle) * 25 * scale, y + Math.sin(angle) * 25 * scale);
+    const artScale = boss.radius / fortressArt.referenceRadius * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(artScale, turret.offset < 0 ? artScale : -artScale);
+    ctx.fillStyle = `${stroke}33`;
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = 5 * scale;
-    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.fill(fortressArt.turretHull);
+    ctx.stroke(fortressArt.turretHull);
+    ctx.stroke(fortressArt.turretInset);
+    ctx.fill(fortressArt.turretMuzzle);
+    ctx.stroke(fortressArt.turretMuzzle);
+    ctx.setLineDash([10, 5]);
+    ctx.lineWidth = 5;
+    ctx.stroke(fortressArt.turretGrille);
+    ctx.restore();
     ctx.fillStyle = stroke;
     ctx.fillRect(x - 17, y + 24 * scale, 34 * hp / maxHp, 2);
   }

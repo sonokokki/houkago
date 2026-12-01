@@ -701,7 +701,7 @@
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   // 戦闘・経済の調整値。変更時は docs/balance_design.md と照合する。
-  const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 2.7, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
+  const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 2.7, hitImmunity: .7, contactRadius: 10, hazardRadius: 15, dodgeSpPadding: 10 };
   const playerVerticalInset = 18;
   const specialTuning = {
     maxSp: 100, dodgeSp: [[20, 2], [15, 1.5], [0, 1]], healFraction: .3, boostTime: 5, boostRate: 10,
@@ -1007,7 +1007,7 @@
     { title: '回避', keys: 'SPACE / H', action: '回避して敵弾をすり抜ける',
       paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
     { title: 'SPと特殊スキル', keys: 'SHIFT または Y / ENTER', action: 'スキルを選択 / 発動',
-      paragraphs: ['この練習では回避した敵弾1個につき1 SPを獲得します。本編では攻撃のダメージに応じてSPを獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '左から衝撃波、HP回復、CT加速です。'] },
+      paragraphs: ['回避中に敵弾の近くを通ると、1個につき1 SPを獲得します。本編では攻撃のダメージに応じてSPを獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '左から衝撃波、HP回復、CT加速です。'] },
     { title: '通貨とショップ',
       paragraphs: ['敵が落とした通貨は、近づくと回収できます。通常戦の終了時には、画面内の残りも自動回収します。', '商品を選んでBUYで購入します。REROLLは未購入の商品を再抽選します。', '常設のHP・DMG・DODGE・SUBは、同じショップで繰り返し購入できます。'] },
     { title: 'ゲームの進行',
@@ -2586,11 +2586,14 @@
     burst(p.x, p.y, '#80edd3', 12);
   }
 
-  function avoidHit(target, damage) {
+  function dodgeSpPadding() {
+    const expanded = game.player.dodge > 0 && (!game.practice || game.lesson === lessonPage.skill);
+    return expanded ? tuning.dodgeSpPadding : 0;
+  }
+
+  function graze(target, damage) {
     const player = game.player;
-    if (player.dodge <= 0) return false;
-    player.grazedTargets ??= new Set();
-    if (player.grazedTargets.has(target)) return true;
+    if (player.grazedTargets.has(target)) return;
     player.grazedTargets.add(target);
     game.grazes += 1;
     game.feedback.graze = feedbackTuning.graze;
@@ -2599,11 +2602,12 @@
       sound('graze');
     }
     gainSp(game.practice ? practiceTuning.grazeSp : dodgeSp(damage, abilityEffect('dodgeSp')));
-    return true;
   }
 
   function contactPlayer(target, damage) {
-    if (!avoidHit(target, damage)) damagePlayer(damage, game.player.x - target.x, game.player.y - target.y);
+    const player = game.player;
+    if (player.dodge > 0) graze(target, damage);
+    else damagePlayer(damage, player.x - target.x, player.y - target.y);
   }
 
   function dodgeRollCount(level) {
@@ -2656,6 +2660,10 @@
   }
 
   function updateEnemies(dt) {
+    const player = game.player;
+    const spPadding = dodgeSpPadding();
+    const contactRadius = tuning.contactRadius + spPadding;
+    const hazardRadius = tuning.hazardRadius + spPadding;
     if (game.lesson >= lessonPage.dodge) {
       game.practiceShot -= dt;
       if (game.practiceShot <= 0) {
@@ -2694,13 +2702,13 @@
         updateFoe(enemy, dt, updateForcedMove(enemy, dt));
       }
       if (enemy.kind === 'df') {
-        if (dfBodyRegions.some((region) => polygonTouches(game.player, enemy, region, tuning.contactRadius))) {
+        if (dfBodyRegions.some((region) => polygonTouches(player, enemy, region, contactRadius))) {
           contactPlayer(enemy, enemy.contact);
         }
         for (const part of enemy.armor) {
-          if (polygonTouches(game.player, part, dfArmorRegion, tuning.contactRadius)) contactPlayer(part, bossTuning.df.armor.contact);
+          if (polygonTouches(player, part, dfArmorRegion, contactRadius)) contactPlayer(part, bossTuning.df.armor.contact);
         }
-      } else if (enemy.contact > 0 && distance(game.player, enemy) < enemy.radius + tuning.contactRadius) {
+      } else if (enemy.contact > 0 && distance(player, enemy) < enemy.radius + contactRadius) {
         contactPlayer(enemy, enemy.contact);
       }
     }
@@ -2720,8 +2728,9 @@
           continue;
         }
       }
-      if (distance(game.player, hazard) >= tuning.hazardRadius) continue;
-      if (!avoidHit(hazard, hazard.damage) && damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
+      if (distance(player, hazard) >= hazardRadius) continue;
+      if (player.dodge > 0) graze(hazard, hazard.damage);
+      else if (damagePlayer(hazard.damage, hazard.vx, hazard.vy)) {
         hazard.spent = true;
       }
     }
@@ -3032,6 +3041,7 @@
     if (!boss?.attack) return;
     const elapsed = boss.age - boss.attack.start;
     const player = game.player;
+    const hazardRadius = tuning.hazardRadius + dodgeSpPadding();
     for (const beam of boss.attack.beams) {
       const shape = bossBeamGeometry(beam, elapsed);
       if (!shape) continue;
@@ -3047,8 +3057,9 @@
         sound('beamStart');
       }
       const { origin, x, y } = shape;
-      if (segmentDistanceSquared(player, origin.x, origin.y, x, y) < (beam.width / 2 + tuning.hazardRadius) ** 2) {
-        if (!avoidHit(beam, beam.damage)) damagePlayer(beam.damage, x - origin.x, y - origin.y);
+      if (segmentDistanceSquared(player, origin.x, origin.y, x, y) < (beam.width / 2 + hazardRadius) ** 2) {
+        if (player.dodge > 0) graze(beam, beam.damage);
+        else damagePlayer(beam.damage, x - origin.x, y - origin.y);
       }
     }
   }
@@ -6039,8 +6050,7 @@
     return path;
   }
 
-  function hitboxPolygon(origin, region) {
-    const path = new Path2D();
+  function hitboxPolygon(origin, region, path = new Path2D()) {
     region.points.forEach(([x, y], i) => path[i ? 'lineTo' : 'moveTo'](origin.x + x, origin.y + y));
     path.closePath();
     return path;
@@ -6058,6 +6068,18 @@
     return path;
   }
 
+  function expandedHitboxPolygons(origin, regions, radius) {
+    const path = new Path2D();
+    for (const region of regions) {
+      hitboxPolygon(origin, region, path);
+      const vertices = region.points.map(([x, y]) => ({ x: origin.x + x, y: origin.y + y }));
+      for (let i = 0; i < vertices.length; i += 1) {
+        path.addPath(capsulePath(vertices[i], vertices[(i + 1) % vertices.length], radius));
+      }
+    }
+    return path;
+  }
+
   function recordDebugHitbox(path) {
     game.debug.hitShapes.push({ path, expires: game.time + .15 });
   }
@@ -6068,6 +6090,8 @@
     ctx.fillStyle = '#409fff';
     ctx.globalAlpha = .30;
     const player = game.player;
+    const spPadding = dodgeSpPadding();
+    const spContactRadius = tuning.contactRadius + spPadding;
     for (const radius of [tuning.contactRadius, tuning.hazardRadius, economyTuning.pickupRadius]) {
       ctx.fill(hitboxCircle(player, radius));
     }
@@ -6076,21 +6100,32 @@
       if (enemy.hp <= 0) continue;
       if (enemy.kind === 'df') {
         for (const region of dfBodyRegions) ctx.fill(hitboxPolygon(enemy, region));
-        for (const part of enemy.armor) ctx.fill(hitboxPolygon(part, dfArmorRegion));
+        if (spPadding) ctx.fill(expandedHitboxPolygons(enemy, dfBodyRegions, spContactRadius));
+        for (const part of enemy.armor) {
+          ctx.fill(hitboxPolygon(part, dfArmorRegion));
+          if (spPadding) ctx.fill(expandedHitboxPolygons(part, [dfArmorRegion], spContactRadius));
+        }
       } else {
         ctx.fill(hitboxCircle(enemy, enemy.radius));
+        if (spPadding && enemy.contact > 0) ctx.fill(hitboxCircle(enemy, enemy.radius + spContactRadius));
         if (enemy.type === 'turret') {
           const { left, right, top, bottom } = turretHitBounds(enemy);
           ctx.fill(hitboxRect(left, top, right - left, bottom - top));
         }
       }
     }
-    for (const hazard of game.hazards) ctx.fill(hitboxCircle(hazard, tuning.hazardRadius));
+    for (const hazard of game.hazards) {
+      ctx.fill(hitboxCircle(hazard, tuning.hazardRadius));
+      if (spPadding) ctx.fill(hitboxCircle(hazard, tuning.hazardRadius + spPadding));
+    }
     for (const boss of activeBosses()) {
       if (!boss.attack) continue;
       for (const beam of boss.attack.beams) {
         const shape = bossBeamGeometry(beam, boss.age - boss.attack.start);
-        if (shape?.live) ctx.fill(capsulePath(shape.origin, shape, beam.width / 2 + tuning.hazardRadius));
+        if (!shape?.live) continue;
+        const radius = beam.width / 2 + tuning.hazardRadius;
+        ctx.fill(capsulePath(shape.origin, shape, radius));
+        if (spPadding) ctx.fill(capsulePath(shape.origin, shape, radius + spPadding));
       }
     }
     for (const shot of game.shots) {

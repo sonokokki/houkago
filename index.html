@@ -1069,9 +1069,9 @@
   };
   const transitionDurations = { ready: 1.5, warning: bossIntro.duration, clear: 1.55, 'boss-defeat': bossAftermath.shopAt, 'final-defeat': 4, 'game-over': 2.5 };
   const bosses = [
-    { kind: 'armor', name: '回転多層装甲', hp: 3000, radius: 54, color: '#f18b96', contact: 19 },
-    { kind: 'fortress', name: '大型要塞', hp: 1600, radius: 54, color: '#fac081', contact: 24, turrets: 7000 },
-    { kind: 'df', name: '超弩級異形戦艦', hp: 25000, color: '#c1a4ff', contact: 28 },
+    { kind: 'armor', name: 'BOSS 1', hp: 3000, radius: 54, color: '#f18b96', contact: 19 },
+    { kind: 'fortress', name: 'BOSS 2', hp: 1600, radius: 54, color: '#fac081', contact: 24, turrets: 7000 },
+    { kind: 'df', name: 'BOSS 3', hp: 25000, color: '#c1a4ff', contact: 28 },
   ];
   const finalPhase = bosses.length * phasesPerSector;
   const levelPower = (level) => weaponTuning.levelPower[level - 1];
@@ -1786,7 +1786,7 @@
   function presentBattle() {
     const { practice, lesson } = game;
     presentPlayLayout(practice ? lesson : 0, game.paused);
-    if (!practice) get('mode').textContent = game.debug ? 'DEBUG ROOM' : game.boss ? `BOSS / ${game.boss.name}` : 'BATTLE';
+    if (!practice) get('mode').textContent = game.debug ? 'DEBUG ROOM' : (game.boss?.name ?? 'BATTLE');
     show('play', game.paused ? 'resume' : 'field');
     updateInventory();
     updateHud();

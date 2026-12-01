@@ -96,6 +96,7 @@
   .key { background: #1d2b35; border: 1px solid var(--line); padding: 4px 6px; font-size: 11px; white-space: nowrap; }
   .copy-block { display: grid; gap: .65em; max-inline-size: 36ic; line-break: strict; }
   .controls-list { margin-top: 16px; align-items: baseline; }
+  :root[data-display="pc"] #practice-keys { display: inline-block; max-width: 14em; white-space: normal; overflow-wrap: anywhere; }
   nav { border-top: 1px solid var(--line); }
   nav button:last-child, .primary { background: #1a3836; border-color: #497e72; }
   .credits { color: var(--gold); font-size: 19px; display: block; margin: 5px 0 20px; }
@@ -108,6 +109,7 @@
   .slot.active { border: 2px solid var(--weapon); padding: 3px; }
   .slot.sub { border-color: #729bd3; }
   .weapon-slot { grid-template-rows: 12px minmax(0, 1fr) 2px; }
+  :root[data-display="pc"] .slot-key { max-width: calc(100% - 17px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slot-level { position: absolute; inset: 4px 4px auto auto; font-size: 9px; }
   .slot-icon { display: grid; place-items: center; min-height: 0; }
   .weapon-icon { display: block; width: 22px; height: 22px; flex: none; }
@@ -247,6 +249,18 @@
   .settings-list input { accent-color: var(--mint); min-width: 0; }
   .settings-list label:has(select) { grid-template-columns: 1fr auto; }
   .settings-list select { min-width: 82px; padding: 3px 7px; font: inherit; color: var(--ink); background: #182631; border: 1px solid var(--line); }
+  .settings-tabs, .binding-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .settings-tabs button[aria-pressed="true"], .binding-table button[aria-pressed="true"] { border-color: var(--mint); background: #1d3738; }
+  :root[data-display="mobile"] .settings-tabs { display: none; }
+  .binding-list { max-height: min(280px, 42vh); overflow: auto; }
+  .binding-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; text-align: left; }
+  .binding-table thead { position: sticky; top: 0; color: var(--muted); background: #131e28; }
+  .binding-table th, .binding-table td { padding: 3px; }
+  .binding-table th:first-child { width: 35%; }
+  .binding-table button { width: 100%; min-height: 26px; padding: 3px; overflow-wrap: anywhere; font: inherit; }
+  .binding-actions { margin-top: 8px; align-items: center; }
+  .binding-actions button { padding: 4px 8px; font-size: 11px; }
+  #binding-prompt { margin: 6px 0; font-size: 12px; }
   .end-actions { display: flex; justify-content: space-between; gap: 8px; }
   .danger { border-color: #9c4c57; color: #ffc3cb; }
   .result { padding: clamp(16px, 3vw, 34px); aspect-ratio: 16 / 9; display: grid; align-content: space-between; }
@@ -532,7 +546,11 @@
           </div>
           <div class="pause-panel" id="settings" hidden>
             <h2>SETTINGS</h2>
-            <div class="settings-list">
+            <div class="settings-tabs" role="group" aria-label="設定カテゴリ">
+              <button type="button" id="settings-general-tab" aria-pressed="true" aria-controls="settings-general">GENERAL</button>
+              <button type="button" id="settings-bindings-tab" aria-pressed="false" aria-controls="settings-bindings">KEY BINDINGS</button>
+            </div>
+            <div class="settings-list" id="settings-general">
               <label>MASTER <input type="range" id="set-master" min="0" max="100"><output id="value-master"></output></label>
               <label>SE <input type="range" id="set-se" min="0" max="100"><output id="value-se"></output></label>
               <label>画面揺れ <select id="set-shake"><option value="off">OFF</option><option value="weak">弱</option><option value="standard" selected>標準</option><option value="strong">強</option></select></label>
@@ -540,6 +558,20 @@
               <label>ダメージ数値表示 <input type="checkbox" id="set-damage"></label>
               <label>表示モード <select id="set-display"><option value="auto">自動</option><option value="pc">PC</option><option value="mobile">スマホ</option></select></label>
               <label>スティック <select id="set-stick"><option value="floating">フローティング</option><option value="fixed">固定</option></select></label>
+            </div>
+            <div id="settings-bindings" hidden>
+              <div class="binding-list">
+                <table class="binding-table" aria-label="キー設定">
+                  <thead><tr><th scope="col">ACTION</th><th scope="col">PRIMARY</th><th scope="col">SECONDARY</th></tr></thead>
+                  <tbody id="binding-rows"></tbody>
+                </table>
+              </div>
+              <p id="binding-prompt" role="status" hidden></p>
+              <div class="binding-actions">
+                <button type="button" id="binding-cancel" hidden>CANCEL</button>
+                <button type="button" id="binding-clear" hidden>CLEAR</button>
+                <button type="button" id="binding-reset">RESET DEFAULT</button>
+              </div>
             </div>
             <button type="button" id="settings-back">← BACK</button>
           </div>
@@ -692,10 +724,28 @@
   const comparisonRuns = new Map();
   const screens = ['play', 'select', 'result'];
   const keys = new Set();
-  const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
-  const dodgeKeys = ['Space', 'KeyH'];
-  const skillSelectKeys = ['ShiftLeft', 'ShiftRight', 'KeyY'];
-  const heldActionKeys = new Set();
+  // 画面切替後もキーアップまでは単発操作の再発動を抑える。
+  const pressedCodes = new Set();
+  const weaponActions = Array.from({ length: 6 }, (_, index) => `weapon${index + 1}`);
+  const bindingActions = [
+    ['moveUp', '移動：上', 'KeyW'],
+    ['moveLeft', '移動：左', 'KeyA'],
+    ['moveDown', '移動：下', 'KeyS'],
+    ['moveRight', '移動：右', 'KeyD'],
+    ...weaponActions.map((action, index) => [action, `武器${index + 1}`, `Key${'UIOJKL'[index]}`]),
+    ['dodge', '回避', 'Space', 'KeyH'],
+    ['skillSelect', 'SPスキル選択', 'Shift', 'KeyY'],
+    ['skillUse', 'SPスキル発動', 'Enter'],
+    ['pause', 'ポーズ', 'Escape', 'KeyP'],
+  ];
+  const moveActions = bindingActions.slice(0, 4).map(([action]) => action);
+  function createDefaultBindings() {
+    return Object.fromEntries(bindingActions.map(([action, , primary, secondary = null]) => [action, [primary, secondary]]));
+  }
+  const defaultKeyBindings = createDefaultBindings();
+  let keyBindings = createDefaultBindings();
+  const bindingButtons = new Map();
+  let bindingCapture = null;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const random = (min, max) => min + Math.random() * (max - min);
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -998,22 +1048,22 @@
   const lessonPage = { move: 1, switch: 2, states: 3, enhanced: 4, dodge: 5, skill: 6, shop: 7 };
   const guide = [
     null,
-    { title: '移動と自動攻撃', keys: 'WASD', action: '自機を移動',
+    { title: '移動と自動攻撃', bindings: moveActions, action: '自機を移動',
       paragraphs: ['弾は自動で右へ飛びます。', '自機を動かして、標的と高さを合わせましょう。'] },
-    { title: '武器切替', keys: 'J / K', action: '練習用の武器を切り替える',
+    { title: '武器切替', bindings: weaponActions.slice(3, 5), action: '練習用の武器を切り替える',
       paragraphs: ['武器ごとに弾の飛び方が違います。速射砲と拡散砲を切り替えて、違いを見てみましょう。'] },
-    { title: '武器の状態', keys: 'J / K / L', action: '武器を切り替えて状態を確認',
+    { title: '武器の状態', bindings: weaponActions.slice(3), action: '武器を切り替えて状態を確認',
       paragraphs: ['MAINは通常攻撃と強化攻撃を行います。SUBは通常攻撃のみで、初期威力はメインの50%です。STANDBYは攻撃しません。', 'CTはどの状態でも溜まります。SUBには直近に使った武器が入り、サブ枠はショップで解放できます。'] },
-    { title: '強化攻撃', keys: 'J / K / L', action: 'CTが満タンの武器を選ぶ',
+    { title: '強化攻撃', bindings: weaponActions.slice(3), action: 'CTが満タンの武器を選ぶ',
       paragraphs: ['武器ごとにCTがあり、MAINのCTが満タンになると自動で強化攻撃が出ます。', 'CTが満タンの武器へ切り替えても即座に発動します。準備済みの拡散砲と誘導弾に順番に切り替えてみましょう。'] },
-    { title: '回避', keys: 'SPACE / H', action: '回避して敵弾をすり抜ける',
+    { title: '回避', bindings: ['dodge'], action: '回避して敵弾をすり抜ける',
       paragraphs: ['自機が1回転する間は無敵です。敵弾や敵本体をすり抜けられます。', '回避中も移動できます。HPバー右のリングが満タンになると、再び回避できます。'] },
-    { title: 'SPと特殊スキル', keys: 'SHIFT または Y / ENTER', action: 'スキルを選択 / 発動',
+    { title: 'SPと特殊スキル', bindings: ['skillSelect', 'skillUse'], action: 'スキルを選択 / 発動',
       paragraphs: ['回避中に敵弾の近くを通ると、1個につき1 SPを獲得します。本編では攻撃のダメージに応じてSPを獲得します。', '特殊スキルを使うには、アイコンに表示された分のSPが必要です。', '左から衝撃波、HP回復、CT加速です。'] },
     { title: '通貨とショップ',
       paragraphs: ['敵が落とした通貨は、近づくと回収できます。通常戦の終了時には、画面内の残りも自動回収します。', '商品を選んでBUYで購入します。REROLLは未購入の商品を再抽選します。', '常設のHP・DMG・DODGE・SUBは、同じショップで繰り返し購入できます。'] },
     { title: 'ゲームの進行',
-      paragraphs: ['通常戦4回ごとにボスが登場します。15フェイズ目のボスを倒すとクリアです。', 'クリア・ゲームオーバー・途中終了のいずれでも、残金を次の周回に持ち越します。', '装備と強化は周回ごとに初期化されます。戦闘中はEsc / Pで一時停止できます。'] },
+      paragraphs: ['通常戦4回ごとにボスが登場します。15フェイズ目のボスを倒すとクリアです。', 'クリア・ゲームオーバー・途中終了のいずれでも、残金を次の周回に持ち越します。', '装備と強化は周回ごとに初期化されます。'] },
   ];
   const finalGuidePage = guide.length - 1;
 
@@ -1646,9 +1696,8 @@
     };
   }
 
-  const weaponKeys = ['U', 'I', 'O', 'J', 'K', 'L'];
   const pickupOrder = [3, 4, 5, 0, 1, 2];
-  const slots = weaponKeys.map((key) => {
+  const slots = weaponActions.map(() => {
     const slot = document.createElement('div');
     const icon = document.createElement('div');
     const level = document.createElement('small');
@@ -1657,7 +1706,6 @@
     level.className = 'slot-level';
     const label = document.createElement('span');
     label.className = 'slot-key';
-    label.textContent = key;
     slot.append(label, icon, level, document.createElement('i'));
     get('slots').append(slot);
     return slot;
@@ -1697,6 +1745,7 @@
     get('guide-demo').hidden = !guideDemo;
     get('boss-hp').hidden = id !== 'play' || !isBossPhase();
     keys.clear();
+    if (bindingCapture) setBindingCapture(null);
     refreshMobileMode();
     get(focusId).focus({ preventScroll: focusId === 'field' });
   }
@@ -2618,8 +2667,8 @@
 
   function movePlayer(dt) {
     const p = game.player;
-    const dx = touchMove ? touchMove.dx : Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
-    const dy = touchMove ? touchMove.dy : Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
+    const dx = touchMove ? touchMove.dx : Number(actionHeld('moveRight', keys)) - Number(actionHeld('moveLeft', keys));
+    const dy = touchMove ? touchMove.dy : Number(actionHeld('moveDown', keys)) - Number(actionHeld('moveUp', keys));
     const length = Math.hypot(dx, dy) || 1;
     const speed = tuning.speed * (p.dodge > 0 ? 1 + abilityEffect('dash') / 100 : 1);
     p.x = clamp(p.x + dx / length * speed * dt, 18, width - 22);
@@ -5030,7 +5079,8 @@
           target.strokeRect(x, y, 35, 24);
           target.restore();
         }
-        demoLabel(target, weaponKeys[slot], x + 13, y + 16, 11, index === 0 ? '#80edd3' : '#98b0b6');
+        const key = activeKeyBindings()[weaponActions[slot]].find(Boolean);
+        if (key) demoLabel(target, keyLabel(key), x + 5, y + 16, 11, index === 0 ? '#80edd3' : '#98b0b6');
       });
       demoLabel(target, `サブ枠 ${after ? before + increase : before}`, 129, 102, 13, '#729bd3');
     }
@@ -6364,6 +6414,7 @@
     }
     game.paused = !game.paused;
     keys.clear();
+    if (bindingCapture) setBindingCapture(null);
     releaseTouchInput();
     get('paused').hidden = !game.paused;
     get('pause').hidden = game.paused;
@@ -6379,6 +6430,9 @@
   }
 
   function showPausePage(id, focusId) {
+    keys.clear();
+    if (bindingCapture) setBindingCapture(null);
+    if (id === 'settings') showSettingsTab(false);
     for (const page of ['pause-menu', 'settings', 'end-confirm']) get(page).hidden = page !== id;
     get(focusId).focus();
   }
@@ -6465,7 +6519,7 @@
     }
     const lesson = guide[guidePage];
     get('practice-title').textContent = lesson.title;
-    renderParagraphs(get('practice-text'), lesson.paragraphs);
+    renderGuideParagraphs();
     guidePosition('practice-dots');
     if (guidePage < lessonPage.shop) {
       updateGuideControls();
@@ -6480,6 +6534,13 @@
     guideDemoStart = performance.now();
     show('guide', 'next');
     drawGuideDemo(0);
+  }
+
+  function renderGuideParagraphs() {
+    const { paragraphs } = guide[guidePage];
+    const pause = guidePage === finalGuidePage ? bindingText('pause') : '';
+    const copy = pause ? [...paragraphs.slice(0, -1), `${paragraphs.at(-1)}戦闘中は${pause}で一時停止できます。`] : paragraphs;
+    renderParagraphs(get('practice-text'), copy);
   }
 
   function drawGuideDemo(seconds) {
@@ -6653,7 +6714,7 @@
     slot.ondragstart = (event) => {
       if (screen !== 'shop' || !game.loadout[index]) { event.preventDefault(); return; }
       draggedSlot = index;
-      event.dataTransfer.setData('text/plain', weaponKeys[index]);
+      event.dataTransfer.setData('text/plain', bindingText(weaponActions[index]) || String(index + 1));
       event.dataTransfer.effectAllowed = 'move';
     };
     slot.ondragover = (event) => {
@@ -6676,40 +6737,155 @@
       swapShopWeapons(from, index);
     };
   });
+  function bindingCode(code) {
+    return code.replace(/^(Shift|Control|Alt)(Left|Right)$/, '$1');
+  }
+
+  function keyLabel(code) {
+    const names = { Escape: 'Esc', Control: 'Ctrl', ArrowUp: '↑', ArrowLeft: '←', ArrowDown: '↓', ArrowRight: '→',
+      Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+      Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', IntlYen: '¥' };
+    return names[code] ?? code.replace(/^(Key|Digit)([A-Z0-9])$/, '$2').replace(/^Numpad(.+)$/, 'Num $1');
+  }
+
+  function activeKeyBindings() {
+    return mobileDisplay() ? defaultKeyBindings : keyBindings;
+  }
+
+  function bindingText(action) {
+    return activeKeyBindings()[action].filter(Boolean).map(keyLabel).join(' / ');
+  }
+
+  function actionHeld(action, codes) {
+    const assigned = activeKeyBindings()[action];
+    for (const code of codes) if (assigned.includes(bindingCode(code))) return true;
+    return false;
+  }
+
+  function renderKeyBindings() {
+    for (const [action, title] of bindingActions) {
+      bindingButtons.get(action).forEach((button, index) => {
+        const code = keyBindings[action][index];
+        const waiting = bindingCapture?.button === button;
+        const value = code ? keyLabel(code) : '—';
+        button.textContent = waiting ? '入力待ち…' : value;
+        button.setAttribute('aria-label', `${title} ${index === 0 ? 'PRIMARY' : 'SECONDARY'} ${button.textContent}`);
+        button.setAttribute('aria-pressed', String(waiting));
+      });
+    }
+    get('binding-prompt').textContent = bindingCapture ? '割り当てるキーを押してください。' : '';
+    for (const id of ['binding-prompt', 'binding-cancel', 'binding-clear']) get(id).hidden = !bindingCapture;
+  }
+
+  function setBindingCapture(target) {
+    keys.clear();
+    bindingCapture = target;
+    renderKeyBindings();
+  }
+
+  function finishBindingCapture(code) {
+    if (!bindingCapture) return;
+    const { action, index, button } = bindingCapture;
+    if (code !== undefined) {
+      if (code !== null) for (const [id, assigned] of Object.entries(keyBindings)) {
+        keyBindings[id] = assigned.map((key) => key === code ? null : key);
+      }
+      keyBindings[action][index] = code;
+      updateBindingLabels();
+    }
+    setBindingCapture(null);
+    button.focus();
+  }
+
+  function showSettingsTab(bindings) {
+    if (bindingCapture) setBindingCapture(null);
+    get('settings-general').hidden = bindings;
+    get('settings-bindings').hidden = !bindings;
+    get('settings-general-tab').setAttribute('aria-pressed', String(!bindings));
+    get('settings-bindings-tab').setAttribute('aria-pressed', String(bindings));
+  }
+
+  function setupKeyBindings() {
+    const table = get('binding-rows');
+    for (const [action, label] of bindingActions) {
+      const row = table.insertRow();
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = label;
+      row.append(heading);
+      bindingButtons.set(action, [0, 1].map((index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.onclick = () => setBindingCapture({ action, index, button });
+        row.insertCell().append(button);
+        return button;
+      }));
+    }
+    get('settings-general-tab').onclick = () => showSettingsTab(false);
+    get('settings-bindings-tab').onclick = () => showSettingsTab(!mobileDisplay());
+    get('binding-cancel').onclick = () => finishBindingCapture();
+    get('binding-clear').onclick = () => finishBindingCapture(null);
+    get('binding-reset').onclick = () => {
+      keyBindings = createDefaultBindings();
+      setBindingCapture(null);
+      updateBindingLabels();
+    };
+    renderKeyBindings();
+  }
+
   window.addEventListener('keydown', (event) => {
-    if (pausedRun && !game?.debug && !event.repeat && (event.code === 'Escape' || event.code === 'KeyP')) {
-      returnToPause();
+    if (!bindingCapture) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat || event.isComposing || !event.code || event.code === 'Unidentified') return;
+    pressedCodes.add(event.code);
+    finishBindingCapture(bindingCode(event.code));
+  }, true);
+
+  window.addEventListener('keydown', (event) => {
+    const code = event.code;
+    if (event.defaultPrevented || event.isComposing || !code) return;
+    const key = bindingCode(code);
+    const bindings = activeKeyBindings();
+    const action = bindingActions.find(([id]) => bindings[id].includes(key))?.[0];
+    const firstPress = action && !event.repeat && !actionHeld(action, pressedCodes);
+    pressedCodes.add(code);
+    const modifier = key === 'Shift' || key === 'Control' || key === 'Alt' || code.startsWith('Meta');
+    if (!action || (!modifier && (event.ctrlKey || event.altKey || event.metaKey))) return;
+    if ((code === 'Enter' || code === 'Space') && document.activeElement.closest('button')) {
+      if (!firstPress) event.preventDefault();
       return;
     }
-    if (screen !== 'play' || game.debug?.dead || guideSuspended || (mobileDisplay() && portraitMedia.matches) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (action === 'pause' && pausedRun && !game?.debug) {
+      event.preventDefault();
+      if (firstPress) returnToPause();
+      return;
+    }
+    if (screen !== 'play' || game.debug?.dead || guideSuspended || (mobileDisplay() && portraitMedia.matches)) return;
     if (game.debug && event.target.closest?.('#debug-panel :is(input,select)')) return;
-    const dodgeInput = dodgeKeys.includes(event.code);
-    const selectInput = skillSelectKeys.includes(event.code);
-    if (event.code === 'Escape' || event.code === 'KeyP') {
-      if (!event.repeat) togglePause();
-    } else if (dodgeInput || selectInput) {
-      const aliases = dodgeInput ? dodgeKeys : skillSelectKeys;
-      const firstPress = !event.repeat && !aliases.some((code) => heldActionKeys.has(code));
-      heldActionKeys.add(event.code);
-      const allowedLesson = !game.practice || (dodgeInput ? game.lesson >= lessonPage.dodge : game.lesson === lessonPage.skill);
-      if (game.paused || (selectInput && game.transition) || (selectInput && !allowedLesson) ||
-        (event.code === 'Space' && document.activeElement.tagName === 'BUTTON')) return;
+    if (action === 'pause') {
       event.preventDefault();
-      if (!firstPress || game.transition || !allowedLesson) return;
-      if (dodgeInput) dodge();
-      else {
-        game.skill = (game.skill + 1) % skills.length;
-        updateHud();
-      }
-    } else if (!game.paused && !game.transition && event.code === 'Enter') {
-      if ((game.practice && game.lesson !== lessonPage.skill) || document.activeElement.tagName === 'BUTTON') return;
+      if (firstPress) togglePause();
+      return;
+    }
+    if (game.paused) return;
+    if (moveActions.includes(action)) {
       event.preventDefault();
-      if (!event.repeat) useSkill();
-    } else if (!game.paused && !game.transition && event.code.startsWith('Key') && weaponKeys.includes(event.code.slice(3))) {
-      if (!event.repeat && (!game.practice || weaponPractice(game.lesson))) switchWeapon(game.loadout[weaponKeys.indexOf(event.code.slice(3))]);
-    } else if (!game.paused && moveKeys.includes(event.code)) {
-      event.preventDefault();
-      keys.add(event.code);
+      if (!event.repeat) keys.add(code);
+      return;
+    }
+    if (game.transition) return;
+    const slot = weaponActions.indexOf(action);
+    if (game.practice && !(slot >= 0 ? weaponPractice(game.lesson) :
+        action === 'dodge' ? game.lesson >= lessonPage.dodge : game.lesson === lessonPage.skill)) return;
+    event.preventDefault();
+    if (!firstPress) return;
+    if (slot >= 0) switchWeapon(game.loadout[slot]);
+    else if (action === 'dodge') dodge();
+    else if (action === 'skillUse') useSkill();
+    else if (action === 'skillSelect') {
+      game.skill = (game.skill + 1) % skills.length;
+      updateHud();
     }
   });
   document.addEventListener('click', (event) => {
@@ -6719,11 +6895,11 @@
 
   window.addEventListener('keyup', (event) => {
     keys.delete(event.code);
-    heldActionKeys.delete(event.code);
+    pressedCodes.delete(event.code);
   });
   window.addEventListener('blur', () => {
     keys.clear();
-    heldActionKeys.clear();
+    pressedCodes.clear();
     releaseTouchInput();
     if (mobileDisplay()) {
       suspendMobileActivity();
@@ -6788,7 +6964,15 @@
     ][guidePage];
     const copy = mobileDisplay() && touch ? touch : lesson;
     renderParagraphs(get('practice-text'), copy.paragraphs);
-    get('practice-keys').textContent = copy.keys;
+    const keyText = copy.keys ?? (guidePage === lessonPage.skill
+      ? [['skillSelect', '選択'], ['skillUse', '発動']].map(([action, label]) => {
+        const names = bindingText(action);
+        return names ? `${label} ${names}` : '';
+      }).filter(Boolean).join('　')
+      : copy.bindings.map((action) => bindingText(action)).filter(Boolean).join(' / '));
+    const guideKeys = get('practice-keys');
+    guideKeys.textContent = keyText;
+    guideKeys.parentElement.hidden = !keyText;
     get('practice-action').textContent = copy.action;
   }
 
@@ -6915,7 +7099,8 @@
     if (wasMobile !== mobile) {
       releaseTouchInput();
       keys.clear();
-      if (screen === 'play' && game.practice) updateGuideControls();
+      if (mobile) showSettingsTab(false);
+      updateBindingLabels();
       if (!mobile && guideSuspended) {
         if (screen === 'guide') guideDemoStart = performance.now() - stoppedDemoTime;
         guideSuspended = false;
@@ -7141,11 +7326,13 @@
     for (const [group, specs, count] of [['weapons', weapons, slots.length], ['abilities', abilities, abilitySlots.length]]) {
       const parent = get('debug-' + group);
       for (let i = 0; i < count; i += 1) {
-        const label = group === 'weapons' ? weaponKeys[i] : String(i + 1);
+        const name = String(i + 1);
+        const label = document.createElement('span');
+        label.textContent = name;
         const row = debugRow(parent, label);
-        const item = debugSelect(row, [['', '空き枠'], ...specs.map(({ id, name }) => [id, name])], label + ' 装備');
-        const level = debugSelect(row, [[1, 'Lv.1']], label + ' レベル');
-        debugSlots[group].push({ item, level });
+        const item = debugSelect(row, [['', '空き枠'], ...specs.map(({ id, name }) => [id, name])], name + ' 装備');
+        const level = debugSelect(row, [[1, 'Lv.1']], name + ' レベル');
+        debugSlots[group].push({ item, level, label });
         item.onchange = () => changeDebugEquipment(group, i, item.value, 1);
         level.onchange = () => changeDebugEquipment(group, i, item.value, Number(level.value));
       }
@@ -7180,6 +7367,22 @@
         draw();
       };
     }
+  }
+
+  function updateBindingLabels() {
+    for (const [index, action] of weaponActions.entries()) {
+      const value = bindingText(action);
+      const slotKey = slots[index].firstElementChild;
+      slotKey.textContent = value;
+      slotKey.title = value;
+      const { item, level, label } = debugSlots.weapons[index];
+      const name = value || `武器${index + 1}`;
+      label.textContent = name;
+      item.setAttribute('aria-label', name + ' 装備');
+      level.setAttribute('aria-label', name + ' レベル');
+    }
+    if (screen === 'play' && game.practice) updateGuideControls();
+    if (screen === 'guide') renderGuideParagraphs();
   }
 
   function changeDebugEquipment(group, index, id, level) {
@@ -7314,6 +7517,8 @@
   }
 
   setupDebugControls();
+  setupKeyBindings();
+  updateBindingLabels();
   debugAction('start', () => {
     if (pausedRun || !game.main) return;
     const equipment = game;

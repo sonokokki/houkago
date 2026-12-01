@@ -5677,7 +5677,9 @@
 
   // C4の外形見本。判定の寸法はここでは使わない。
   const fortressArt = {
-    referenceRadius: 64,
+    turretOffset: 50,
+    turretHalfHeight: 25,
+    color: '#e6b66b',
     hull: new Path2D('M-45 -20L32 -35L64 0L32 35L-45 20L-65 0Z'),
     core: new Path2D('M-30 -12H22L36 0L22 12H-30Z'),
     muzzle: new Path2D('M-77 -8H-39V8H-77Z'),
@@ -5686,6 +5688,8 @@
     turretMuzzle: new Path2D('M-91 -8H-52V6H-91Z'),
     turretGrille: new Path2D('M-38 -5H18'),
   };
+  // 見本の砲台間隔を実際の上下砲台間隔に合わせて全体を等比拡大する。
+  const fortressArtScale = bossTuning.fortress.turretOffsets[1] / fortressArt.turretOffset;
 
   function polygonPath(points) {
     const path = new Path2D();
@@ -5770,16 +5774,16 @@
     const charge = boss.attack ? 0 : clamp(1 - wait / .38, 0, 1);
     const rim = charge > 0 ? '#ffd1ce' : color;
     if (boss.kind === 'fortress') {
-      const scale = boss.radius / fortressArt.referenceRadius;
+      const base = fortressArt.color;
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = `${color}33`;
+      ctx.scale(fortressArtScale, fortressArtScale);
+      ctx.fillStyle = `${base}33`;
       ctx.fill(fortressArt.hull);
-      ctx.strokeStyle = rim;
+      ctx.strokeStyle = boss.flash > 0 ? '#ffffff' : charge > 0 ? '#ffe6af' : base;
       ctx.lineWidth = 2;
       ctx.stroke(fortressArt.hull);
-      ctx.fillStyle = rim;
+      ctx.fillStyle = base;
       ctx.fill(fortressArt.core);
       ctx.fillStyle = '#ffe6af';
       ctx.fill(fortressArt.muzzle);
@@ -5808,14 +5812,15 @@
   }
 
   function drawTurret(turret) {
-    const { x, y, boss, hp, maxHp, color } = turret;
-    const stroke = turret.flash > 0 ? '#ffffff' : boss.attack?.beams.some((beam) => beam.origin() === turret) ? '#fff2cc' : color;
-    const scale = bossTuning.fortress.turretScale;
-    const artScale = boss.radius / fortressArt.referenceRadius * scale;
+    const { y, boss, hp, maxHp } = turret;
+    const base = fortressArt.color;
+    const stroke = turret.flash > 0 ? '#ffffff' : boss.attack?.beams.some((beam) => beam.origin() === turret) ? '#fff2cc' : base;
+    const artScale = fortressArtScale * bossTuning.fortress.turretScale;
+    const upper = turret.offset < 0;
     ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(artScale, turret.offset < 0 ? artScale : -artScale);
-    ctx.fillStyle = `${stroke}33`;
+    ctx.translate(boss.x, y);
+    ctx.scale(artScale, upper ? artScale : -artScale);
+    ctx.fillStyle = `${base}33`;
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2;
     ctx.fill(fortressArt.turretHull);
@@ -5828,7 +5833,8 @@
     ctx.stroke(fortressArt.turretGrille);
     ctx.restore();
     ctx.fillStyle = stroke;
-    ctx.fillRect(x - 17, y + 24 * scale, 34 * hp / maxHp, 2);
+    const barOffset = fortressArt.turretHalfHeight * artScale + 4;
+    ctx.fillRect(boss.x - 17, upper ? y - barOffset - 2 : y + barOffset, 34 * hp / maxHp, 2);
   }
 
   function drawIncoming() {
@@ -6106,8 +6112,12 @@
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0) continue;
       if (supportingEnemy(enemy, supports)) drawSupportRing(enemy);
-      if (enemy.type === 'boss') { drawBoss(enemy); continue; }
-      if (enemy.type === 'turret') { drawTurret(enemy); continue; }
+      if (enemy.type === 'boss') {
+        if (enemy.kind === 'fortress') for (const turret of bossTurrets(enemy)) drawTurret(turret);
+        drawBoss(enemy);
+        continue;
+      }
+      if (enemy.type === 'turret') continue;
       if (enemy.type === 'dummy') {
         polygon(enemy.x, enemy.y, enemy.radius, 4, Math.PI / 4, '#a4d4df', enemy.flash > 0 ? '#ffffff' : '#274552');
         continue;

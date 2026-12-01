@@ -1319,6 +1319,36 @@
   };
 
   const weaponSounds = new Map();
+  const trialLayer = (wave, at, length, from, to, gain, attack, q) => ({ wave, at, length, from, to, gain, attack, q, trial: true });
+  const newWeaponSounds = {
+    ricochet: [
+      [trialLayer('noise', 0, .12, 2300, 420, .95, .005, .7), trialLayer('triangle', 0, .095, 180, 85, .65, .003)],
+      [trialLayer('noise', 0, .19, 2700, 300, 1, .006, .7), trialLayer('triangle', 0, .18, 160, 55, .8, .004),
+        trialLayer('noise', .025, .12, 750, 240, .4, .008, .7)],
+    ],
+    boomerang: [
+      [trialLayer('noise', 0, .14, 2800, 850, 1, .013, 1.2), trialLayer('sine', 0, .11, 650, 270, .24, .008)],
+      [trialLayer('noise', 0, .23, 3400, 600, 1, .022, 1.2), trialLayer('triangle', 0, .21, 420, 115, .5, .008),
+        trialLayer('noise', .04, .15, 2300, 780, .45, .015, .7)],
+    ],
+  };
+  const ricochetSound = cue(.039, .05, 1, [
+    trialLayer('sine', 0, .07, 1450, 1110, .75, .005), trialLayer('sine', 0, .035, 2310, 1900, .25, .005),
+  ]);
+  const catchSound = cue(.078, .05, 1, [
+    trialLayer('sine', 0, .06, 920, 680, .75, .005), trialLayer('sine', .02, .075, 560, 450, .45, .005),
+  ]);
+  const rethrowSound = cue(.0455, .05, 1, [
+    trialLayer('noise', 0, .085, 2400, 800, 1, .012, 1.1), trialLayer('sine', 0, .08, 480, 220, .2, .008),
+  ]);
+
+  function soundBoomerangCatch(count) {
+    if (game.preview) return;
+    playSound('boomerang-catch', 'boomerang-catch', catchSound);
+    const pitch = Math.min(1.18, 1 + .035 * (count - 1));
+    const layers = rethrowSound.layers.map((part) => ({ ...part, from: part.from * pitch, to: part.to * pitch }));
+    playSound('boomerang-rethrow:' + pitch, 'boomerang-rethrow', { ...rethrowSound, layers }, null, .025);
+  }
 
   function weaponSound(source, enhanced, secondary) {
     const { spec, level } = source;
@@ -1329,7 +1359,8 @@
     const key = [id, Number(enhanced), count, delay].join(':');
     if (!weaponSounds.has(key)) {
       let layers;
-      if (id === 'rapid') layers = rapidLayers(enhanced);
+      if (newWeaponSounds[id]) layers = newWeaponSounds[id][Number(enhanced)];
+      else if (id === 'rapid') layers = rapidLayers(enhanced);
       else if (id === 'spread') layers = spreadLayers(enhanced);
       else {
         layers = otherWeaponLayers[id](enhanced, delay).map((part) => ({
@@ -1431,13 +1462,51 @@
     source.stop(end);
   }
 
+  function renderTrialSound(layers, length) {
+    const rate = audioTuning.rate;
+    const buffer = audio.context.createBuffer(1, Math.ceil(length * rate), rate);
+    const samples = buffer.getChannelData(0);
+    const lowPass = 1 - Math.exp(-2 * Math.PI * 3500 / rate);
+    let seed = 1234567;
+    for (const part of layers) {
+      const frames = Math.ceil(part.length * rate), start = Math.round(part.at * rate);
+      const attack = Math.min(part.attack, part.length - .01);
+      const ratio = part.to / part.from;
+      let phase = 0, low = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < frames && start + i < samples.length; i += 1) {
+        const t = i / rate;
+        const frequency = part.from * ratio ** (t / part.length);
+        let point;
+        if (part.wave === 'noise') {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          const x = seed / 2147483648 - 1;
+          const angle = 2 * Math.PI * frequency / rate;
+          const a = Math.sin(angle) / (2 * part.q);
+          point = (a * (x - x2) + 2 * Math.cos(angle) * y1 - (1 - a) * y2) / (1 + a);
+          x2 = x1; x1 = x; y2 = y1; y1 = point;
+        } else {
+          point = part.wave === 'triangle' ? 1 - 4 * Math.abs(phase - .5) : Math.sin(phase * Math.PI * 2);
+          phase = (phase + frequency / rate) % 1;
+        }
+        low += lowPass * (point - low);
+        const envelope = t < attack ? t / attack : Math.exp(-5.8 * (t - attack) / (part.length - attack));
+        samples[start + i] += low * part.gain * envelope * Math.min(1, (part.length - t) / .01);
+      }
+    }
+    return buffer;
+  }
+
   function prepareSound(key, layers) {
     if (!audio.buffers.has(key)) {
       const render = async () => {
         const length = Math.max(...layers.map((part) => part.at + part.length));
-        const offline = new OfflineAudioContext(1, Math.ceil(length * audioTuning.rate), audioTuning.rate);
-        for (const part of layers) addAudioLayer(offline, part);
-        const buffer = await offline.startRendering();
+        let buffer;
+        if (layers[0]?.trial) buffer = renderTrialSound(layers, length);
+        else {
+          const offline = new OfflineAudioContext(1, Math.ceil(length * audioTuning.rate), audioTuning.rate);
+          for (const part of layers) addAudioLayer(offline, part);
+          buffer = await offline.startRendering();
+        }
         const samples = buffer.getChannelData(0);
         let peak = 0;
         for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
@@ -1472,10 +1541,10 @@
     for (const voice of [...audio.active]) if (!voice.ui) releaseSound(voice, 0);
   }
 
-  function playSound(key, group, profile, offsetAt = null) {
+  function playSound(key, group, profile, offsetAt = null, delay = 0) {
     if (!audio.context || audio.failed) return;
-    const now = audio.context.currentTime;
-    if (!offsetAt && now - (audio.last.get(group) ?? -Infinity) < profile.interval) return;
+    const at = audio.context.currentTime + delay;
+    if (!offsetAt && at - (audio.last.get(group) ?? -Infinity) < profile.interval) return;
     if (audio.active.length >= audioTuning.voices) {
       const replace = audio.active.find((voice) => voice.priority < profile.priority);
       if (!replace) return;
@@ -1483,10 +1552,10 @@
     }
     const voice = { group, ui: profile.ui, priority: profile.priority, cancelled: false };
     audio.active.push(voice);
-    audio.last.set(group, now);
+    audio.last.set(group, at);
     prepareSound(key, profile.layers).then((buffer) => {
       if (voice.cancelled) return;
-      const offset = offsetAt ? offsetAt() : audio.context.currentTime - now;
+      const offset = offsetAt ? offsetAt() : Math.max(0, audio.context.currentTime - at);
       if (!buffer || offset < 0 || offset >= buffer.duration) {
         releaseSound(voice, 0);
         return;
@@ -1504,7 +1573,7 @@
         source.disconnect();
         gain.disconnect();
       };
-      source.start(0, offset);
+      source.start(delay ? at : 0, offset);
       voice.started = true;
     }).catch(() => {
       if (!voice.cancelled) releaseSound(voice, 0);

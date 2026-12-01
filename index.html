@@ -925,8 +925,8 @@
     sword: `
       <path d="M40 6L39 17L20 36L12 28L31 9Z M9 25L23 39 M16 32L7 41" stroke="#83f4ce" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     `,
-    ricochet: `<circle cx="24" cy="24" r="12" fill="#50565e" stroke="#858e98" stroke-width="2"/><path d="M16 21Q17 15 24 15" stroke="#aab3bb" stroke-width="2" fill="none"/>`,
-    boomerang: `<path d="M12 5L39 24L12 43L21 24Z" fill="#a8bedc" stroke="#dce8f4"/>`,
+    ricochet: `<g transform="translate(24 24)" stroke="#aab3bb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle r="15" fill="#50565e"/><path d="M-10 -5Q-7 -12 2 -11" stroke="#d0d6dc" fill="none"/></g>`,
+    boomerang: `<g transform="translate(24 24)"><path d="M-12 -18L19 0L-12 18L-4 5L5 0L-4 -5Z" fill="#789ab7" fill-opacity=".25" stroke="#789ab7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>`,
     deception: `
       <path d="M19 6A19 19 0 1 0 42 29 M29 6A19 19 0 0 1 42 19" stroke="#b58aff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     `,
@@ -981,14 +981,13 @@
       { path: new Path2D('M-25 -16L-2 -9L-13 -5Z M-25 16L-2 9L-13 5Z M-12 -4L22 0L-12 4Z'), fill: '#83f4ce', fillRule: 'evenodd' },
     ],
     ricochet: [
-      { path: new Path2D('M-28 -18L17 0L-28 18L-16 0Z'), fill: '#aeb7bf', opacity: .10, stroke: '#7e8892', strokeWidth: 1.5 },
-      { path: shipCircle(11, 6, 0), fill: '#5b646c', stroke: '#b9c2c9', strokeWidth: 1.8 },
-      { path: shipCircle(3.2, 2, -3), fill: '#cfd6dc', opacity: .65 },
-      { path: new Path2D('M-12 0H-25'), stroke: '#8e979f', strokeWidth: 2, opacity: .65 },
+      { path: new Path2D('M-30 -22L10 -22L30 -9L30 9L10 22L-30 22L-18 0Z'), fill: '#9099a3', opacity: .13, stroke: '#929ba5', strokeWidth: 1.5 },
+      { path: new Path2D('M-19 -13H17V-7H-19Z M-19 7H17V13H-19Z'), fill: '#929ba5' },
+      { path: shipCircle(5, 9, 0), fill: '#aab3bb' },
     ],
     boomerang: [
-      { path: new Path2D('M-30 -24L30 0L-30 24L-11 0Z'), fill: '#a8bedc', opacity: .13, stroke: '#a8bedc', strokeWidth: 1.5 },
-      { path: new Path2D('M-18 -12L9 0L-18 12'), stroke: '#a8bedc', strokeWidth: 3 },
+      { path: new Path2D('M-30 -25L32 0L-30 25L-12 0Z'), fill: '#789ab7', opacity: .13, stroke: '#789ab7', strokeWidth: 1.5 },
+      { path: new Path2D('M-20 -15L19 0L-20 15L-5 0Z'), fill: '#789ab7' },
     ],
     deception: [
       { path: new Path2D('M-29 -23L32 0L-29 23L-16 0Z'), fill: '#030509', stroke: '#b58aff', strokeWidth: 1.5 },
@@ -5818,31 +5817,44 @@
     }
   }
 
+  const ricochetGlint = new Path2D('M-10 -6Q-7 -12 1 -11');
+  const boomerangBody = new Path2D('M-17 -24L26 0L-17 24L-6 6L6 0L-6 -6Z');
+  const boomerangInset = new Path2D('M-11 -16L16 0L-11 16');
+  const boomerangArtRadius = Math.hypot(17, 24);
+
   function drawRicochet(target, shot) {
-    const { x, y, radius, vx, vy, trail, enhanced, copied } = shot;
-    const scale = trail / Math.hypot(vx, vy);
+    const { x, y, radius, vx, vy, trail, copied } = shot;
+    const trailScale = trail / Math.hypot(vx, vy);
     target.save();
     target.strokeStyle = '#b5bdc544';
     target.lineWidth = radius * .6;
     target.beginPath();
-    target.moveTo(x - vx * scale, y - vy * scale);
+    target.moveTo(x - vx * trailScale, y - vy * trailScale);
     target.lineTo(x, y);
     target.stroke();
-    const metal = target.createRadialGradient(x - radius * .36, y - radius * .42, 0, x, y, radius);
-    metal.addColorStop(0, copied ? weaponVisuals.copy.edge : enhanced ? '#f3f5f6' : '#c7cfd5');
-    metal.addColorStop(.48, copied ? '#65587a' : '#818a92');
-    metal.addColorStop(1, copied ? weaponVisuals.copy.core : '#343a41');
-    disc(target, x, y, radius, metal);
+    target.translate(x, y);
+    target.scale(radius / 14, radius / 14);
+    const metal = target.createRadialGradient(-5.6, -7, 0, -5.6, -7, 21.84);
+    metal.addColorStop(0, copied ? weaponVisuals.copy.edge : '#aab3bb');
+    metal.addColorStop(.4, copied ? '#65587a' : '#50565e');
+    metal.addColorStop(1, copied ? weaponVisuals.copy.core : '#292e35');
+    disc(target, 0, 0, 14, metal);
+    target.lineWidth = 1.1;
+    target.strokeStyle = copied ? weaponVisuals.copy.edge : '#858e98';
+    target.stroke();
+    target.globalAlpha *= .7;
+    target.lineWidth = 1.4;
+    target.strokeStyle = copied ? weaponVisuals.copy.edge : '#aab3bb';
+    target.stroke(ricochetGlint);
     target.restore();
   }
 
   function drawBoomerang(target, shot) {
-    const { x, y, radius, path, copied } = shot;
+    const { x, y, radius, path, enhanced, copied } = shot;
     const center = path.returnPoint;
-    const color = copied ? weaponVisuals.copy.edge : '#c8e2f2';
     target.save();
     target.globalAlpha *= shot.returning && shot.at >= path.catchAt ? .55 : .25;
-    target.strokeStyle = color;
+    target.strokeStyle = copied ? weaponVisuals.copy.edge : '#c8e2f2';
     target.lineWidth = 1;
     target.beginPath();
     target.arc(center.x, center.y, 9, 0, Math.PI * 2);
@@ -5851,8 +5863,23 @@
     target.save();
     target.translate(x, y);
     target.rotate(shot.at / path.length * Math.PI * 8);
-    weaponPath(target, [[-radius * .65, -radius * .76], [radius, 0], [-radius * .65, radius * .76], [-radius * .18, 0]],
-      copied ? weaponVisuals.copy.core : '#a8bedc', color);
+    const scale = radius / boomerangArtRadius;
+    target.scale(scale, scale);
+    const alpha = target.globalAlpha;
+    target.lineJoin = 'round';
+    target.fillStyle = copied ? weaponVisuals.copy.core : enhanced ? '#06090e' : '#789ab7';
+    if (!enhanced) target.globalAlpha = alpha * .23;
+    target.fill(boomerangBody);
+    target.globalAlpha = alpha;
+    target.strokeStyle = copied ? weaponVisuals.copy.edge : '#789ab7';
+    target.lineWidth = enhanced ? 2.8 : 1.6;
+    target.stroke(boomerangBody);
+    if (enhanced) {
+      target.globalAlpha = alpha * .6;
+      target.strokeStyle = copied ? weaponVisuals.copy.edge : '#9bbbd4';
+      target.lineWidth = .8;
+      target.stroke(boomerangInset);
+    }
     target.restore();
   }
 

@@ -702,6 +702,7 @@
 
   // 戦闘・経済の調整値。変更時は docs/balance_design.md と照合する。
   const tuning = { hp: 100, speed: 275, dodgeTime: .55, dodgeRecharge: 2.7, hitImmunity: .7, contactRadius: 10, hazardRadius: 15 };
+  const playerVerticalInset = 18;
   const specialTuning = {
     maxSp: 100, dodgeSp: [[20, 2], [15, 1.5], [0, 1]], healFraction: .3, boostTime: 5, boostRate: 10,
   };
@@ -765,6 +766,8 @@
     punish: { life: 1.1, count: [[1, 3], [7, 9, 11]], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
     ricochet: { speed: [480, 600], radius: [7, 10], life: [4, [6, 7, 8]], normalAngle: 30,
       enhancedAngles: [[-35, 15, 45], [-48, -20, 20, 48], [-55, -30, 12, 30, 55]], flash: .10 },
+    boomerang: { radius: [12, 22], duration: 2.4, speedPerCatch: .10, damagePerCatch: .25, radiusPerCatch: .15, growthCap: 4,
+      returnOffset: [100, 180], catchLength: 48, catchRadius: 24, forward: [280, 480], bulge: [60, 160] },
     sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, moveTime: .15, radius: [[70, 86], [70, 78, 86]], enhancedSecondRadius: [110, 145, 180], thickness: [22, 29],
       firstSweep: [2 * Math.PI / 3, -Math.PI / 6], secondSweep: [-2 * Math.PI / 3, Math.PI / 6],
       enhancedSecondSweep: [Math.PI / 3, -2 * Math.PI / 3] },
@@ -872,6 +875,7 @@
     { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', attack: 'punish', interval: 1.7, damage: 47, ct: 10.5, special: { volleys: 1 } },
     { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', attack: 'sword', interval: 2, damage: 35, ct: 10.5, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
     { id: 'ricochet', price: 15, name: '傘影', text: '画面端で反射する貫通金属弾', specialText: '大型の反射弾を同時発射', color: '#b9c2c9', attack: 'ricochet', interval: 2.5, damage: 20, ct: 12, special: { volleys: 1 } },
+    { id: 'boomerang', price: 17, name: '寝ても覚めても', text: '貫通ブーメラン。帰還地点でキャッチすると加速して再投擲', specialText: '大型ブーメラン。キャッチで加速し、4回まで威力と範囲も増加', color: '#a8bedc', attack: 'boomerang', interval: 4, damage: 30, ct: 12, special: { volleys: 1 } },
     { id: 'deception', price: 17, name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff' },
   ];
   const starterWeapons = ['rapid', 'spread', 'homing'].map((id) => weapons.find((weapon) => weapon.id === id));
@@ -921,6 +925,7 @@
       <path d="M40 6L39 17L20 36L12 28L31 9Z M9 25L23 39 M16 32L7 41" stroke="#83f4ce" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     `,
     ricochet: `<circle cx="24" cy="24" r="12" fill="#50565e" stroke="#858e98" stroke-width="2"/><path d="M16 21Q17 15 24 15" stroke="#aab3bb" stroke-width="2" fill="none"/>`,
+    boomerang: `<path d="M12 5L39 24L12 43L21 24Z" fill="#a8bedc" stroke="#dce8f4"/>`,
     deception: `
       <path d="M19 6A19 19 0 1 0 42 29 M29 6A19 19 0 0 1 42 19" stroke="#b58aff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     `,
@@ -979,6 +984,10 @@
       { path: shipCircle(11, 6, 0), fill: '#5b646c', stroke: '#b9c2c9', strokeWidth: 1.8 },
       { path: shipCircle(3.2, 2, -3), fill: '#cfd6dc', opacity: .65 },
       { path: new Path2D('M-12 0H-25'), stroke: '#8e979f', strokeWidth: 2, opacity: .65 },
+    ],
+    boomerang: [
+      { path: new Path2D('M-30 -24L30 0L-30 24L-11 0Z'), fill: '#a8bedc', opacity: .13, stroke: '#a8bedc', strokeWidth: 1.5 },
+      { path: new Path2D('M-18 -12L9 0L-18 12'), stroke: '#a8bedc', strokeWidth: 3 },
     ],
     deception: [
       { path: new Path2D('M-29 -23L32 0L-29 23L-16 0Z'), fill: '#030509', stroke: '#b58aff', strokeWidth: 1.5 },
@@ -2082,6 +2091,10 @@
       }
     } else if (pattern === 'ricochet') {
       launchRicochet(attack);
+    } else if (pattern === 'boomerang') {
+      const shot = { ...attack, kind: 'boomerang', catches: 0, hits: new Set() };
+      throwBoomerang(shot);
+      game.shots.push(shot);
     } else if (pattern === 'sword') {
       const backStrike = enhanced && index === 1;
       const [from, to] = swordSweep(index, enhanced);
@@ -2425,7 +2438,7 @@
   function swordMoveDestination(origin, enemy, radius, from, to) {
     const arena = game.arena ?? battleArena;
     const [low, high] = [Math.min(from, to), Math.max(from, to)];
-    const minRadius = tuning.contactRadius + enemy.radius;
+    const minRadius = tuning.contactRadius + enemy.radius + 1e-5;
     const margin = enemy.radius + 50 - 1e-5;
     const bounds = enemy.type === 'transport' ? [[0, -1, origin.y - arena.height - enemy.radius + 1e-5]] :
       [[1, 0, -margin - origin.x], [-1, 0, origin.x - arena.width - margin],
@@ -2596,7 +2609,7 @@
     const length = Math.hypot(dx, dy) || 1;
     const speed = tuning.speed * (p.dodge > 0 ? 1 + abilityEffect('dash') / 100 : 1);
     p.x = clamp(p.x + dx / length * speed * dt, 18, width - 22);
-    p.y = clamp(p.y + dy / length * speed * dt, 18, height - 18);
+    p.y = clamp(p.y + dy / length * speed * dt, playerVerticalInset, height - playerVerticalInset);
   }
 
   function updatePlayer(dt) {
@@ -3487,8 +3500,110 @@
     }
   }
 
+  function boomerangPath(origin, arena) {
+    const { returnOffset, catchLength, forward, bulge } = weaponTuning.boomerang;
+    const [minOffset, maxOffset] = returnOffset;
+    const directions = [
+      { sign: -1, room: origin.y - playerVerticalInset },
+      { sign: 1, room: arena.height - playerVerticalInset - origin.y },
+    ].filter(({ room }) => room >= minOffset);
+    const { sign, room } = directions[Math.floor(Math.random() * directions.length)];
+    const returnPoint = { x: origin.x, y: origin.y + sign * random(minOffset, Math.min(maxOffset, room)) };
+    const catchStart = { x: returnPoint.x, y: returnPoint.y - sign * catchLength };
+    const bend = (Math.random() < .5 ? -1 : 1) * random(...bulge);
+    const advance = random(...forward);
+    const turn = { x: origin.x + advance, y: origin.y + bend * .35 };
+    const points = [{ ...origin, at: 0 }];
+    const append = (point) => {
+      const last = points.at(-1);
+      points.push({ ...point, at: last.at + distance(last, point) });
+    };
+    const curve = (a, b, c, d) => {
+      for (let i = 1; i <= 48; i += 1) {
+        const t = i / 48, u = 1 - t;
+        append({ x: a.x * u ** 3 + 3 * b.x * u * u * t + 3 * c.x * u * t * t + d.x * t ** 3,
+          y: a.y * u ** 3 + 3 * b.y * u * u * t + 3 * c.y * u * t * t + d.y * t ** 3 });
+      }
+    };
+    curve(origin, { x: origin.x + advance * .3, y: origin.y - bend },
+      { x: turn.x, y: turn.y - bend * .7 }, turn);
+    const turnAt = points.at(-1).at;
+    curve(turn, { x: turn.x, y: turn.y + bend * .7 },
+      { x: catchStart.x, y: catchStart.y - sign * 36 }, catchStart);
+    const catchAt = points.at(-1).at;
+    // The final straight section stays between the throw and return heights.
+    append(returnPoint);
+    return { points, returnPoint, turnAt, catchAt, length: points.at(-1).at, sign };
+  }
+
+  function throwBoomerang(shot) {
+    const profile = weaponTuning.boomerang;
+    const { x, y } = game.player;
+    const growth = shot.enhanced ? Math.min(shot.catches, profile.growthCap) : 0;
+    const life = profile.duration / (1 + profile.speedPerCatch * shot.catches);
+    const path = boomerangPath({ x, y }, game.arena ?? battleArena);
+    const damage = shot.spec.damage * levelPower(shot.level) * shot.multiplier * damageMultiplier() *
+      (shot.enhanced ? weaponTuning.enhancedPower : 1) * (1 + profile.damagePerCatch * growth);
+    Object.assign(shot, { x, y, path, damage, life, speed: path.length / life, at: 0, returning: false, nextPoint: 1,
+      radius: profile.radius[Number(shot.enhanced)] * (1 + profile.radiusPerCatch * growth) });
+    shot.hits.clear();
+  }
+
+  function sweepBoomerangPath(shot, end) {
+    const points = [{ x: shot.x, y: shot.y }];
+    const route = shot.path.points;
+    while (shot.nextPoint < route.length && route[shot.nextPoint].at <= end) {
+      points.push(route[shot.nextPoint]);
+      shot.nextPoint += 1;
+    }
+    const previous = route[shot.nextPoint - 1];
+    if (previous.at < end) {
+      const next = route[shot.nextPoint];
+      points.push(interpolatePoint(previous, next, (end - previous.at) / (next.at - previous.at)));
+    }
+    const last = points.at(-1);
+    Object.assign(shot, { x: last.x, y: last.y, at: end });
+    if (points.length > 1) hitSweptProjectile(shot, points);
+  }
+
+  function updateBoomerang(shot, dt) {
+    let remaining = dt;
+    while (remaining > 1e-9 && shot.life > 0) {
+      const { path, at, speed } = shot;
+      const boundary = shot.returning ? path.length : path.turnAt;
+      let next = Math.min(boundary, at + speed * remaining);
+      let caught = false;
+      if (shot.returning && next >= path.catchAt) {
+        const start = Math.max(at, path.catchAt);
+        const terminal = (distance) => ({ x: path.returnPoint.x, y: path.returnPoint.y - path.sign * (path.length - distance) });
+        const catchTime = segmentCircleHitTime(terminal(start), terminal(next), game.player, weaponTuning.boomerang.catchRadius);
+        if (catchTime <= 1) {
+          next = start + (next - start) * catchTime;
+          caught = true;
+        }
+      }
+      sweepBoomerangPath(shot, next);
+      if (game.transition) return;
+      remaining -= (next - at) / speed;
+      shot.life = (path.length - next) / speed;
+      if (caught) {
+        shot.catches += 1;
+        soundBoomerangCatch(shot.catches);
+        throwBoomerang(shot);
+      } else if (!shot.returning && next === path.turnAt) {
+        shot.returning = true;
+        shot.hits.clear();
+      }
+    }
+  }
+
   function updateShots(dt) {
     for (const shot of game.shots) {
+      if (shot.kind === 'boomerang') {
+        updateBoomerang(shot, dt);
+        if (game.transition) break;
+        continue;
+      }
       if (shot.kind === 'ricochet') {
         updateRicochet(shot, dt);
         if (game.transition) break;
@@ -3533,6 +3648,7 @@
       if (game.transition) break;
     }
     game.shots = game.shots.filter((shot) => {
+      if (shot.kind === 'boomerang') return shot.life > 0;
       const margin = shot.kind === 'laser' ? shot.length : shot.kind === 'chain' ? piercingRound.length / 2 : 22;
       return shot.life > 0 && inside(shot, margin);
     });
@@ -4353,7 +4469,7 @@
       }
     }
     if (item.special.volleys !== 1) metrics.push(['強化の斉射・攻撃回数', volleyCount(item, level, true), '回']);
-    if (profile?.radius) {
+    if (Array.isArray(profile?.radius?.[0])) {
       const dimension = item.attack === 'vertical' || item.attack === 'laser' ? '半幅' : '半径';
       metrics.push([`通常判定${dimension}`, profile.radius[0][normalStage], ' px'],
         [`強化判定${dimension}`, profile.radius[1][enhancedStage], ' px']);
@@ -4373,6 +4489,8 @@
     } else if (item.attack === 'ricochet') {
       metrics.push(['通常弾数', normalStage + 1, '発'], ['強化弾数', profile.enhancedAngles[enhancedStage].length, '発'],
         ['強化弾の寿命', profile.life[1][enhancedStage], '秒']);
+    } else if (item.attack === 'boomerang') {
+      metrics.push(['通常判定半径', profile.radius[0], ' px'], ['強化判定半径', profile.radius[1], ' px']);
     }
     return metrics;
   }
@@ -4527,15 +4645,16 @@
       drawAbilityPreview(item, itemLevel(item), seconds);
       return;
     }
-    const loop = seconds % weaponPreviewTiming.period;
     const copied = item.id === 'deception';
-    const enhanced = loop >= weaponPreviewTiming.normal;
+    const timing = copied ? weaponDemoTiming(game.history.normal.spec, game.history.enhanced.spec) : weaponDemoTiming(item);
+    const loop = seconds % timing.period;
+    const enhanced = loop >= timing.normal;
     const source = copied ? game.history[enhanced ? 'enhanced' : 'normal'] : null;
     const alternate = copied ? game.history[enhanced ? 'normal' : 'enhanced'] : null;
     const buying = type === 'stock' && !game.shop.stock[index].sold;
     const level = ownedWeapon(item.id)?.level ?? 0;
     const previewLevel = source?.level ?? level + Number(buying);
-    drawWeaponPreview(demoCtx, source?.spec ?? item, previewLevel, loop, item.id, alternate);
+    drawWeaponPreview(demoCtx, source?.spec ?? item, previewLevel, loop, item.id, alternate, timing);
   }
 
   function drawAbilityPreview(item, current, seconds) {
@@ -4883,7 +5002,9 @@
     const stigmaRadius = item.attack === 'stigma' ? weaponTuning.stigma.radius[1][index] : 0;
     // The sword's flash can reach beyond the trail's radius.
     const swordReach = item.attack === 'sword' ? weaponTuning.sword.enhancedSecondRadius[index] * 1.34 : 0;
-    const reach = Math.max(blastRadius, stigmaRadius, swordReach);
+    const boomerangReach = item.attack === 'boomerang' ? weaponTuning.boomerang.returnOffset[1] +
+      weaponTuning.boomerang.radius[1] * (1 + weaponTuning.boomerang.radiusPerCatch * weaponTuning.boomerang.growthCap) : 0;
+    const reach = Math.max(blastRadius, stigmaRadius, swordReach, boomerangReach);
     return Math.max(previewArena.height, 2 * reach + 4);
   }
 
@@ -4909,6 +5030,7 @@
     if (item.attack === 'chain') points.push([312, y - 49], [352, y + 52], [385, y - 12], [510, y - 62], [600, y + 51], [682, y - 20]);
     if (item.attack === 'laser') points.push([690, y]);
     if (item.attack === 'stigma') points.push([210, y - 58], [615, y - 53], [295, y + 53], [560, y + 59]);
+    if (item.attack === 'boomerang' || item.attack === 'ricochet') points.push([250, y - 65], [335, y + 62], [430, y]);
     if (item.homing || item.id === 'spread') points.push([476, 108], [450, 203]);
     const enemies = points.map(([tx, ty]) => ({ x: tx, y: ty, radius: item.attack === 'chain' ? 15 : 23, hp: Infinity, flash: 0 }));
     return {
@@ -4940,15 +5062,29 @@
       run.time += dt;
       updateVolleys(dt);
       for (const enemy of run.enemies) updateForcedMove(enemy, dt);
+      if (run.item.id === 'boomerang' && run.time >= weaponTuning.boomerang.duration * .68) {
+        const shot = run.shots[0];
+        if (shot?.catches === 0) {
+          const gap = shot.path.returnPoint.y - run.player.y;
+          run.player.y += clamp(gap, -tuning.speed * dt, tuning.speed * dt);
+        }
+      }
       updateDamageZones(dt);
       updateShots(dt);
       updateVisuals(dt);
     }
   }
 
-  function drawWeaponPreview(target, item, level, loop, shipId = item.id, alternate = null) {
-    const enhanced = loop >= weaponPreviewTiming.normal;
-    const age = loop - (enhanced ? weaponPreviewTiming.normal : 0) - weaponPreviewTiming.leadIn;
+  function weaponDemoTiming(normal, enhanced = normal) {
+    const boomerangDemoTime = weaponTuning.boomerang.duration + weaponPreviewTiming.leadIn + .9;
+    const first = normal.id === 'boomerang' ? boomerangDemoTime : weaponPreviewTiming.normal;
+    const second = enhanced.id === 'boomerang' ? boomerangDemoTime : weaponPreviewTiming.period - weaponPreviewTiming.normal;
+    return { normal: first, period: first + second };
+  }
+
+  function drawWeaponPreview(target, item, level, loop, shipId = item.id, alternate = null, timing = weaponDemoTiming(item)) {
+    const enhanced = loop >= timing.normal;
+    const age = loop - (enhanced ? timing.normal : 0) - weaponPreviewTiming.leadIn;
     const { width: w, height: h } = previewSize;
     prepareCanvas(target, w, h);
     target.clearRect(0, 0, w, h);
@@ -5687,6 +5823,26 @@
     target.restore();
   }
 
+  function drawBoomerang(target, shot) {
+    const { x, y, radius, path, copied } = shot;
+    const center = path.returnPoint;
+    const color = copied ? weaponVisuals.copy.edge : '#c8e2f2';
+    target.save();
+    target.globalAlpha *= shot.returning && shot.at >= path.catchAt ? .55 : .25;
+    target.strokeStyle = color;
+    target.lineWidth = 1;
+    target.beginPath();
+    target.arc(center.x, center.y, 9, 0, Math.PI * 2);
+    target.stroke();
+    target.restore();
+    target.save();
+    target.translate(x, y);
+    target.rotate(shot.at / path.length * Math.PI * 8);
+    weaponPath(target, [[-radius * .65, -radius * .76], [radius, 0], [-radius * .65, radius * .76], [-radius * .18, 0]],
+      copied ? weaponVisuals.copy.core : '#a8bedc', color);
+    target.restore();
+  }
+
   function drawAttackEffects(target) {
     target.save();
     target.lineCap = 'round';
@@ -5695,6 +5851,10 @@
       target.globalAlpha = shot.opacity ?? 1;
       if (shot.kind === 'ricochet') {
         drawRicochet(target, shot);
+        continue;
+      }
+      if (shot.kind === 'boomerang') {
+        drawBoomerang(target, shot);
         continue;
       }
       if (shot.kind === 'laser') {
@@ -6774,8 +6934,11 @@
       if (!document.hidden) game.playTime += elapsed;
       if (!demo.hidden) drawDemo(now);
     } else if (screen === 'select') {
-      const loop = ((now - starterPreviewStart) / 1000) % weaponPreviewTiming.period;
-      for (const { weapon, context } of starterChoices) drawWeaponPreview(context, weapon, 1, loop);
+      const seconds = (now - starterPreviewStart) / 1000;
+      for (const { weapon, context } of starterChoices) {
+        const timing = weaponDemoTiming(weapon);
+        drawWeaponPreview(context, weapon, 1, seconds % timing.period, weapon.id, null, timing);
+      }
     } else if (screen === 'guide' && !guideSuspended && !(mobileDisplay() && portraitMedia.matches)) {
       drawGuideDemo((now - guideDemoStart) / 1000);
     }

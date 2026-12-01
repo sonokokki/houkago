@@ -763,6 +763,8 @@
     chain: { speed: 780, life: 2.6, range: [[240, 290], [240, 265, 290]], enhancedCount: [2, 3, 4], hops: [[3, 5], [5, 6, 7]] },
     stigma: { life: [[1.5, 1.5], [1.8, 2.4, 3]], radius: [[61, 77], [90, 120, 150]], pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [[1, 3], [7, 9, 11]], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
+    ricochet: { speed: [480, 600], radius: [7, 10], life: [4, [6, 7, 8]], normalAngle: 30,
+      enhancedAngles: [[-35, 15, 45], [-48, -20, 20, 48], [-55, -30, 12, 30, 55]], flash: .10 },
     sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, moveTime: .15, radius: [[70, 86], [70, 78, 86]], enhancedSecondRadius: [110, 145, 180], thickness: [22, 29],
       firstSweep: [2 * Math.PI / 3, -Math.PI / 6], secondSweep: [-2 * Math.PI / 3, Math.PI / 6],
       enhancedSecondSweep: [Math.PI / 3, -2 * Math.PI / 3] },
@@ -869,6 +871,7 @@
     { id: 'stigma', price: 11, name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, attack: 'stigma', interval: 2.375, damage: 14, ct: 12, special: { volleys: 1 } },
     { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', attack: 'punish', interval: 1.7, damage: 47, ct: 10.5, special: { volleys: 1 } },
     { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', attack: 'sword', interval: 2, damage: 35, ct: 10.5, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
+    { id: 'ricochet', price: 15, name: '傘影', text: '画面端で反射する貫通金属弾', specialText: '大型の反射弾を同時発射', color: '#b9c2c9', attack: 'ricochet', interval: 2.5, damage: 20, ct: 12, special: { volleys: 1 } },
     { id: 'deception', price: 17, name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff' },
   ];
   const starterWeapons = ['rapid', 'spread', 'homing'].map((id) => weapons.find((weapon) => weapon.id === id));
@@ -917,6 +920,7 @@
     sword: `
       <path d="M40 6L39 17L20 36L12 28L31 9Z M9 25L23 39 M16 32L7 41" stroke="#83f4ce" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     `,
+    ricochet: `<circle cx="24" cy="24" r="12" fill="#50565e" stroke="#858e98" stroke-width="2"/><path d="M16 21Q17 15 24 15" stroke="#aab3bb" stroke-width="2" fill="none"/>`,
     deception: `
       <path d="M19 6A19 19 0 1 0 42 29 M29 6A19 19 0 0 1 42 19" stroke="#b58aff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     `,
@@ -969,6 +973,12 @@
     sword: [
       { path: new Path2D('M-32 -23L-4 -15L30 0L-4 15L-32 23L-18 0Z'), fill: '#83f4ce', opacity: .13, stroke: '#83f4ce', strokeWidth: 1.5 },
       { path: new Path2D('M-25 -16L-2 -9L-13 -5Z M-25 16L-2 9L-13 5Z M-12 -4L22 0L-12 4Z'), fill: '#83f4ce', fillRule: 'evenodd' },
+    ],
+    ricochet: [
+      { path: new Path2D('M-28 -18L17 0L-28 18L-16 0Z'), fill: '#aeb7bf', opacity: .10, stroke: '#7e8892', strokeWidth: 1.5 },
+      { path: shipCircle(11, 6, 0), fill: '#5b646c', stroke: '#b9c2c9', strokeWidth: 1.8 },
+      { path: shipCircle(3.2, 2, -3), fill: '#cfd6dc', opacity: .65 },
+      { path: new Path2D('M-12 0H-25'), stroke: '#8e979f', strokeWidth: 2, opacity: .65 },
     ],
     deception: [
       { path: new Path2D('M-29 -23L32 0L-29 23L-16 0Z'), fill: '#030509', stroke: '#b58aff', strokeWidth: 1.5 },
@@ -1735,7 +1745,7 @@
     for (const weapon of game.loadout.filter(Boolean)) {
       const ctLimit = enhancedCt(weapon);
       const readyForPractice = game.lesson === lessonPage.enhanced && weapon !== game.main;
-      Object.assign(weapon, { ctLimit, cooldown: readyForPractice ? 0 : ctLimit, fire: 0, burstLeft: 0, normalSource: null });
+      Object.assign(weapon, { ctLimit, cooldown: readyForPractice ? 0 : ctLimit, fire: 0, burstLeft: 0, normalSource: null, ricochetFlip: false });
     }
     if (game.lesson >= lessonPage.dodge) game.nextWave = Infinity;
     game.practiceShot = 1.2;
@@ -2070,6 +2080,8 @@
         game.shots.push({ ...attack, x: back, y: shotY, angle, life: profile.life, damage: attack.damage * profile.damageScale[mode],
           warp: { x, y, spread, age: 0 } });
       }
+    } else if (pattern === 'ricochet') {
+      launchRicochet(attack);
     } else if (pattern === 'sword') {
       const backStrike = enhanced && index === 1;
       const [from, to] = swordSweep(index, enhanced);
@@ -3380,8 +3392,108 @@
     };
   }
 
+  function sweptPolygonHitTime(from, to, origin, region, radius) {
+    const { minX, minY, maxX, maxY, points } = region;
+    if (segmentBoxHitTime(from, to, origin.x + minX - radius, origin.y + minY - radius,
+        origin.x + maxX + radius, origin.y + maxY + radius) === Infinity) return Infinity;
+    if (polygonTouches(from, origin, region, radius)) return 0;
+    let first = Infinity;
+    for (const [i, [x, y]] of points.entries()) {
+      const [nextX, nextY] = points[(i + 1) % points.length];
+      const dx = nextX - x, dy = nextY - y;
+      const length = Math.hypot(dx, dy);
+      const start = { x: origin.x + x, y: origin.y + y };
+      const project = (point) => {
+        const px = point.x - start.x, py = point.y - start.y;
+        return { x: (px * dx + py * dy) / length, y: (py * dx - px * dy) / length };
+      };
+      first = Math.min(first, segmentCircleHitTime(from, to, start, radius),
+        segmentBoxHitTime(project(from), project(to), 0, -radius, length, radius));
+    }
+    return first;
+  }
+
+  function sweptEnemyHitTime(from, to, enemy, radius) {
+    if (enemy.type === 'turret') return sweptTurretHitTime(from, to, enemy, radius);
+    if (enemy.kind !== 'df') return segmentCircleHitTime(from, to, enemy, enemy.radius + radius);
+    let first = Infinity;
+    for (const region of dfBodyRegions) first = Math.min(first, sweptPolygonHitTime(from, to, enemy, region, radius));
+    for (const part of enemy.armor) first = Math.min(first, sweptPolygonHitTime(from, to, part, dfArmorRegion, radius));
+    return first;
+  }
+
+  function interpolatePoint(from, to, ratio) {
+    return { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio };
+  }
+
+  function hitSweptProjectile(shot, points) {
+    damageArea(shot, (enemy) => {
+      if (shot.hits.has(enemy)) return false;
+      for (let i = 1; i < points.length; i += 1) {
+        const from = points[i - 1], to = points[i];
+        const time = sweptEnemyHitTime(from, to, enemy, shot.radius);
+        if (time <= 1) return interpolatePoint(from, to, time);
+      }
+      return false;
+    }, (enemy) => shot.hits.add(enemy));
+  }
+
+  function launchRicochet(attack) {
+    const { enhanced, level, weapon } = attack;
+    const profile = weaponTuning.ricochet;
+    const stage = weaponStage(level, enhanced);
+    const mode = Number(enhanced);
+    const arena = game.arena ?? battleArena;
+    const radius = profile.radius[mode];
+    const angle = profile.normalAngle;
+    const angles = enhanced ? profile.enhancedAngles[stage] : stage ? [-angle, angle] : [weapon.ricochetFlip ? angle : -angle];
+    if (!enhanced && !stage) weapon.ricochetFlip = !weapon.ricochetFlip;
+    for (const degrees of angles) {
+      const heading = radians(degrees);
+      game.shots.push({ ...attack, kind: 'ricochet', radius, hits: new Set(), trail: 0,
+        x: clamp(attack.x + 16, radius, arena.width - radius), y: clamp(attack.y, radius, arena.height - radius),
+        vx: Math.cos(heading) * profile.speed[mode], vy: Math.sin(heading) * profile.speed[mode],
+        life: enhanced ? profile.life[1][stage] : profile.life[0] });
+    }
+  }
+
+  function updateRicochet(shot, dt) {
+    const arena = game.arena ?? battleArena;
+    const { radius } = shot;
+    let remaining = Math.min(dt, shot.life);
+    shot.life -= remaining;
+    while (remaining > 1e-9) {
+      const xEdge = shot.vx > 0 ? arena.width - radius : radius;
+      const yEdge = shot.vy > 0 ? arena.height - radius : radius;
+      const xTime = shot.vx ? (xEdge - shot.x) / shot.vx : Infinity;
+      const yTime = shot.vy ? (yEdge - shot.y) / shot.vy : Infinity;
+      const step = Math.max(0, Math.min(remaining, xTime, yTime));
+      const from = { x: shot.x, y: shot.y };
+      shot.x += shot.vx * step;
+      shot.y += shot.vy * step;
+      if (step > 0) hitSweptProjectile(shot, [from, shot]);
+      if (game.transition) return;
+      shot.trail = Math.min(24, shot.trail + distance(from, shot));
+      remaining -= step;
+      const reflectX = xTime <= step + 1e-9, reflectY = yTime <= step + 1e-9;
+      if (reflectX || reflectY) {
+        if (reflectX) { shot.x = xEdge; shot.vx = -shot.vx; }
+        if (reflectY) { shot.y = yEdge; shot.vy = -shot.vy; }
+        shot.hits.clear();
+        shot.trail = 0;
+        addEffect(shot, 'ricochetFlash', weaponTuning.ricochet.flash, { x: shot.x, y: shot.y, radius });
+        if (!game.preview) playSound('ricochet-bounce', 'ricochet-bounce', ricochetSound);
+      }
+    }
+  }
+
   function updateShots(dt) {
     for (const shot of game.shots) {
+      if (shot.kind === 'ricochet') {
+        updateRicochet(shot, dt);
+        if (game.transition) break;
+        continue;
+      }
       if (shot.kind === 'chain') {
         updateChain(shot, dt);
         if (game.transition) break;
@@ -4258,6 +4370,9 @@
         ['通常1発の最大命中数', profile.hops[0][normalStage], '体'], ['強化1発の最大命中数', profile.hops[1][enhancedStage], '体']);
     } else if (item.attack === 'punish') {
       metrics.push(['通常弾数', profile.count[0][normalStage], '発'], ['強化弾数', profile.count[1][enhancedStage], '発']);
+    } else if (item.attack === 'ricochet') {
+      metrics.push(['通常弾数', normalStage + 1, '発'], ['強化弾数', profile.enhancedAngles[enhancedStage].length, '発'],
+        ['強化弾の寿命', profile.life[1][enhancedStage], '秒']);
     }
     return metrics;
   }
@@ -4725,9 +4840,9 @@
     }
   }
 
-  function shipCircle(radius) {
+  function shipCircle(radius, x = 0, y = 0) {
     const path = new Path2D();
-    path.arc(0, 0, radius, 0, Math.PI * 2);
+    path.arc(x, y, radius, 0, Math.PI * 2);
     return path;
   }
 
@@ -5219,7 +5334,10 @@
     const age = duration - life;
     target.save();
     target.globalAlpha = effect.opacity ?? 1;
-    if (kind === 'rainCut') drawRainCut(target, effect, age);
+    if (kind === 'ricochetFlash') {
+      target.globalAlpha *= fade * .8;
+      disc(target, x, y, radius * (1 + (1 - fade) * .5), '#e7edf1');
+    } else if (kind === 'rainCut') drawRainCut(target, effect, age);
     else if (kind === 'swordCut') drawSwordCut(target, effect, age);
     else if (kind === 'weaponBlast') drawWeaponBlast(target, effect, age);
     else if (kind === 'lightColumn') drawLightColumn(target, effect, age);
@@ -5551,12 +5669,34 @@
     }
   }
 
+  function drawRicochet(target, shot) {
+    const { x, y, radius, vx, vy, trail, enhanced, copied } = shot;
+    const scale = trail / Math.hypot(vx, vy);
+    target.save();
+    target.strokeStyle = '#b5bdc544';
+    target.lineWidth = radius * .6;
+    target.beginPath();
+    target.moveTo(x - vx * scale, y - vy * scale);
+    target.lineTo(x, y);
+    target.stroke();
+    const metal = target.createRadialGradient(x - radius * .36, y - radius * .42, 0, x, y, radius);
+    metal.addColorStop(0, copied ? weaponVisuals.copy.edge : enhanced ? '#f3f5f6' : '#c7cfd5');
+    metal.addColorStop(.48, copied ? '#65587a' : '#818a92');
+    metal.addColorStop(1, copied ? weaponVisuals.copy.core : '#343a41');
+    disc(target, x, y, radius, metal);
+    target.restore();
+  }
+
   function drawAttackEffects(target) {
     target.save();
     target.lineCap = 'round';
     for (const effect of game.effects) drawEffect(target, effect);
     for (const shot of game.shots) {
       target.globalAlpha = shot.opacity ?? 1;
+      if (shot.kind === 'ricochet') {
+        drawRicochet(target, shot);
+        continue;
+      }
       if (shot.kind === 'laser') {
         drawPlayerLaser(target, shot);
         continue;
@@ -5759,7 +5899,7 @@
         const { start, end, radius } = laserGeometry(shot);
         if (radius > 0) ctx.fill(capsulePath(start, end, radius));
       } else {
-        const radius = shot.kind === 'vertical' ? weaponTuning.vertical.seedRadius : weaponTuning.projectileRadius;
+        const radius = shot.kind === 'vertical' ? weaponTuning.vertical.seedRadius : shot.radius ?? weaponTuning.projectileRadius;
         if (shot.kind !== 'chain' || shot.straight) ctx.fill(hitboxCircle(shot, radius));
         if (shot.homingRange) ctx.fill(hitboxCircle(shot, shot.homingRange));
         if (shot.kind === 'vertical') {

@@ -763,7 +763,7 @@
     chain: { speed: 780, life: 2.6, range: [[240, 290], [240, 265, 290]], enhancedCount: [2, 3, 4], hops: [[3, 5], [5, 6, 7]] },
     stigma: { life: [[1.5, 1.5], [1.8, 2.4, 3]], radius: [[61, 77], [90, 120, 150]], pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [[1, 3], [7, 9, 11]], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
-    sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, radius: [[70, 86], [70, 78, 86]], enhancedSecondRadius: [110, 145, 180], thickness: [22, 29],
+    sword: { secondDelay: .30, enhancedDelay: .40, turnTime: .08, moveTime: .15, radius: [[70, 86], [70, 78, 86]], enhancedSecondRadius: [110, 145, 180], thickness: [22, 29],
       firstSweep: [2 * Math.PI / 3, -Math.PI / 6], secondSweep: [-2 * Math.PI / 3, Math.PI / 6],
       enhancedSecondSweep: [Math.PI / 3, -2 * Math.PI / 3] },
   };
@@ -2005,7 +2005,7 @@
       const backStrike = enhanced && index === 1;
       const [from, to] = swordSweep(index, enhanced);
       const radius = backStrike ? profile.enhancedSecondRadius[size] : profile.radius[mode][size];
-      strikeArc(attack, { x, y }, radius, from, to, profile.thickness[mode]);
+      strikeSword(attack, radius, from, to);
       const fx = weaponVisuals.sword;
       const drawTime = backStrike ? fx.backDrawTime : fx.drawTime;
       addEffect(attack, 'swordCut', drawTime + fx.fade, { x, y, radius, from, to, drawTime, fade: fx.fade, backStrike });
@@ -2029,8 +2029,8 @@
     }
     for (const { enemy, hit } of impacts) {
       if (enemy.hp <= 0 || protectedBosses.has(enemy)) continue;
-      onHit?.(enemy);
-      damageEnemy(enemy, damage, weapon, hit === true ? null : hit);
+      const dealt = damageEnemy(enemy, damage, weapon, hit === true ? null : hit);
+      if (dealt > 0) onHit?.(enemy);
     }
     game.enemies = game.enemies.filter((enemy) => enemy.hp > 0);
   }
@@ -2043,6 +2043,57 @@
     const { firstSweep, secondSweep, enhancedSecondSweep } = weaponTuning.sword;
     if (index === 0) return firstSweep;
     return enhanced ? enhancedSecondSweep : secondSweep;
+  }
+
+  function sectorPoints(radius, from, to) {
+    const segments = Math.ceil(Math.abs(to - from) / (Math.PI / 120));
+    return [[0, 0], ...Array.from({ length: segments + 1 }, (_, i) => {
+      const angle = from + (to - from) * i / segments;
+      return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+    })];
+  }
+
+  function convexShapesOverlap(a, b) {
+    for (const outline of [a, b]) {
+      for (let i = 0; i < outline.length; i += 1) {
+        const [x, y] = outline[i];
+        const [nextX, nextY] = outline[(i + 1) % outline.length];
+        const nx = y - nextY, ny = nextX - x;
+        const projections = (shape) => shape.map(([px, py]) => px * nx + py * ny);
+        const first = projections(a), second = projections(b);
+        if (Math.max(...first) < Math.min(...second) || Math.max(...second) < Math.min(...first)) return false;
+      }
+    }
+    return true;
+  }
+
+  function sectorHitsEnemy(origin, radius, from, to, enemy, outline) {
+    if (enemy.type === 'turret' || enemy.kind === 'df') {
+      const overlaps = (point, { points }) => convexShapesOverlap(outline, points.map(([x, y]) => [point.x + x, point.y + y]));
+      if (enemy.kind === 'df') return dfBodyRegions.some((region) => overlaps(enemy, region)) ||
+        enemy.armor.some((part) => overlaps(part, dfArmorRegion));
+      const { left, right, top, bottom } = turretHitBounds(enemy);
+      return convexShapesOverlap(outline, [[left, top], [right, top], [right, bottom], [left, bottom]]);
+    }
+    const dx = enemy.x - origin.x, dy = enemy.y - origin.y;
+    if (Math.hypot(dx, dy) > radius + enemy.radius) return false;
+    const angle = Math.atan2(dy, dx);
+    if (angle >= Math.min(from, to) && angle <= Math.max(from, to)) return true;
+    return [from, to].some((edge) => segmentDistanceSquared(enemy, origin.x, origin.y,
+      origin.x + Math.cos(edge) * radius, origin.y + Math.sin(edge) * radius) <= enemy.radius ** 2);
+  }
+
+  function strikeSword(attack, radius, from, to) {
+    const outline = sectorPoints(radius, from, to).map(([x, y]) => [attack.x + x, attack.y + y]);
+    if (game.debug?.hitbox) {
+      const path = new Path2D();
+      path.moveTo(attack.x, attack.y);
+      path.arc(attack.x, attack.y, radius, from, to, to < from);
+      path.closePath();
+      recordDebugHitbox(path);
+    }
+    damageArea(attack, (enemy) => sectorHitsEnemy(attack, radius, from, to, enemy, outline),
+      attack.index === 0 ? (enemy) => pullIntoSecondSlash(attack, enemy) : undefined);
   }
 
   function strikeArc(attack, center, radius, from, to, thickness) {
@@ -2263,20 +2314,120 @@
     enemy.stepIn += step;
   }
 
-  function updateFoe(enemy, dt) {
+  function enemyRemainsInBattle(enemy) {
+    if (enemy.type === 'transport') return enemy.y - enemy.radius < (game.arena?.height ?? height);
+    return enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50);
+  }
+
+  function applyForcedMove(enemy, { target, direction, distance, duration, hold }) {
+    if (enemy.forcedMove || enemy.hp <= 0 || enemy.type === 'boss' || enemy.type === 'turret' || enemy.type === 'dummy') return;
+    const destination = target ?? {
+      x: enemy.x + Math.cos(direction) * distance, y: enemy.y + Math.sin(direction) * distance,
+    };
+    // Both survival envelopes are convex, so the line between valid endpoints stays valid.
+    if (!enemyRemainsInBattle(enemy) || !enemyRemainsInBattle({ ...enemy, ...destination })) return;
+    enemy.forcedMove = { x: enemy.x, y: enemy.y, destination, duration, hold, elapsed: 0 };
+  }
+
+  function updateForcedMove(enemy, dt) {
+    const move = enemy.forcedMove;
+    if (!move) return dt;
+    const consumed = Math.min(dt, Math.max(0, move.duration + move.hold - move.elapsed));
+    move.elapsed += consumed;
+    const fraction = Math.min(1, move.elapsed / move.duration);
+    enemy.x = move.x + (move.destination.x - move.x) * fraction;
+    enemy.y = move.y + (move.destination.y - move.y) * fraction;
+    if (move.elapsed + 1e-9 >= move.duration + move.hold) enemy.forcedMove = null;
+    return dt - consumed;
+  }
+
+  function swordMoveDestination(origin, enemy, radius, from, to) {
+    const arena = game.arena ?? battleArena;
+    const [low, high] = [Math.min(from, to), Math.max(from, to)];
+    const minRadius = tuning.contactRadius + enemy.radius;
+    const margin = enemy.radius + 50 - 1e-5;
+    const bounds = enemy.type === 'transport' ? [[0, -1, origin.y - arena.height - enemy.radius + 1e-5]] :
+      [[1, 0, -margin - origin.x], [-1, 0, origin.x - arena.width - margin],
+       [0, 1, -margin - origin.y], [0, -1, origin.y - arena.height - margin]];
+    const point = { x: enemy.x - origin.x, y: enemy.y - origin.y };
+    const find = (inset) => {
+      const maxRadius = radius - inset;
+      if (maxRadius < minRadius) return null;
+      const lines = [[-Math.sin(low), Math.cos(low), inset], [Math.sin(high), -Math.cos(high), inset], ...bounds];
+      let best = null, bestDistance = Infinity;
+      const consider = (x, y) => {
+        const d = Math.hypot(x, y);
+        if (d < minRadius - 1e-7 || d > maxRadius + 1e-7 || lines.some(([nx, ny, at]) => x * nx + y * ny < at - 1e-7)) return;
+        const gap = Math.hypot(x - point.x, y - point.y);
+        if (gap < bestDistance) {
+          best = { x: origin.x + x, y: origin.y + y };
+          bestDistance = gap;
+        }
+      };
+      // A closest point is the original point, a projection onto an edge, or an edge intersection.
+      consider(point.x, point.y);
+      const bearing = point.x || point.y ? Math.atan2(point.y, point.x) : (low + high) / 2;
+      for (const r of [minRadius, maxRadius]) consider(Math.cos(bearing) * r, Math.sin(bearing) * r);
+      for (const [i, [nx, ny, at]] of lines.entries()) {
+        const delta = at - nx * point.x - ny * point.y;
+        consider(point.x + nx * delta, point.y + ny * delta);
+        for (const r of [minRadius, maxRadius]) {
+          if (Math.abs(at) > r) continue;
+          const offset = Math.sqrt(r * r - at * at);
+          consider(nx * at - ny * offset, ny * at + nx * offset);
+          consider(nx * at + ny * offset, ny * at - nx * offset);
+        }
+        for (const [mx, my, other] of lines.slice(i + 1)) {
+          const det = nx * my - ny * mx;
+          if (Math.abs(det) > 1e-9) consider((at * my - ny * other) / det, (nx * other - at * mx) / det);
+        }
+      }
+      return best;
+    };
+    let inset = enemy.radius;
+    const fullInset = find(inset);
+    if (fullInset) return fullInset;
+    let best = find(0);
+    if (!best) return null;
+    let min = 0;
+    for (let i = 0; i < 12; i += 1) {
+      const mid = (min + inset) / 2;
+      const candidate = find(mid);
+      if (candidate) {
+        min = mid;
+        best = candidate;
+      } else inset = mid;
+    }
+    return best;
+  }
+
+  function pullIntoSecondSlash(attack, enemy) {
+    if (enemy.hp <= 0 || enemy.forcedMove || !(enemy.type in foes || enemy.type === 'transport' || game.preview)) return;
+    const { enhanced, level } = attack;
+    const profile = weaponTuning.sword;
+    const stage = weaponStage(level, enhanced);
+    const radius = enhanced ? profile.enhancedSecondRadius[stage] : profile.radius[0][stage];
+    const [from, to] = swordSweep(1, enhanced);
+    const target = swordMoveDestination(attack, enemy, radius, from, to);
+    if (!target) return;
+    const secondAt = enhanced ? profile.enhancedDelay : profile.secondDelay;
+    applyForcedMove(enemy, { target, duration: profile.moveTime, hold: secondAt - profile.moveTime });
+  }
+
+  function updateFoe(enemy, dt, moveTime = dt) {
     if (enemy.type === 'dummy') return;
     if (game.debug?.enemyAttack === false) {
-      moveEnemy(enemy, dt);
+      moveEnemy(enemy, moveTime);
       return;
     }
     if (enemy.type === 'charger') {
       if (enemy.rush) {
         if (game.debug?.enemyMove !== false) {
-          enemy.x += Math.cos(enemy.rushAngle) * enemy.rushSpeed * dt;
-          enemy.y += Math.sin(enemy.rushAngle) * enemy.rushSpeed * dt;
+          enemy.x += Math.cos(enemy.rushAngle) * enemy.rushSpeed * moveTime;
+          enemy.y += Math.sin(enemy.rushAngle) * enemy.rushSpeed * moveTime;
         }
       } else if (enemy.stepIn < enemyTuning.chargeApproach) {
-        moveEnemy(enemy, dt);
+        moveEnemy(enemy, moveTime);
       } else {
         if (enemy.warning == null) {
           enemy.warning = enemyTuning.chargeWarning;
@@ -2289,7 +2440,7 @@
     }
     const approaching = game.debug?.enemyMove !== false && enemy.stepIn < enemyTuning.fireApproach;
     if (!enemy.firePeriod || approaching || enemy.age > enemyTuning.fireUntil) {
-      moveEnemy(enemy, dt);
+      moveEnemy(enemy, moveTime);
       return;
     }
     enemy.fire -= dt;
@@ -2438,7 +2589,7 @@
         enemy.x = enemy.boss.x - bossTuning.fortress.turretX;
         enemy.y = enemy.boss.y + enemy.offset;
       } else {
-        updateFoe(enemy, dt);
+        updateFoe(enemy, dt, updateForcedMove(enemy, dt));
       }
       if (enemy.kind === 'df') {
         if (dfBodyRegions.some((region) => polygonTouches(game.player, enemy, region, tuning.contactRadius))) {
@@ -2451,10 +2602,7 @@
         contactPlayer(enemy, enemy.contact);
       }
     }
-    game.enemies = game.enemies.filter((enemy) => {
-      if (enemy.type === 'transport') return enemy.y - enemy.radius < height;
-      return enemy.type === 'boss' || enemy.type === 'turret' || inside(enemy, enemy.radius + 50);
-    });
+    game.enemies = game.enemies.filter(enemyRemainsInBattle);
 
     const hazardCount = game.hazards.length;
     for (let i = 0; i < hazardCount; i += 1) {
@@ -3002,7 +3150,7 @@
       const { attack, radius } = zone;
       if (attack.enhanced) {
         for (const enemy of game.enemies) {
-          if (['boss', 'turret', 'transport', 'dummy'].includes(enemy.type)) continue;
+          if (enemy.forcedMove || ['boss', 'turret', 'transport', 'dummy'].includes(enemy.type)) continue;
           const gap = distance(enemy, zone);
           if (gap <= 1 || gap > radius) continue;
           const pull = Math.min(gap, dt * weaponTuning.stigma.pullSpeed) / gap;
@@ -3282,7 +3430,7 @@
   function damageEnemy(enemy, amount, weapon, impact = null) {
     const shield = supportingEnemy(enemy);
     const dealt = Math.min(enemy.hp, amount * (shield ? 1 - shield.shield : 1));
-    if (dealt <= 0) return;
+    if (dealt <= 0) return 0;
     if (weapon) weapon.damage += dealt;
     enemy.hp -= dealt;
     if (game.debug) {
@@ -3294,10 +3442,11 @@
     enemy.flash = feedbackTuning.flash;
     if (shield) enemy.supportFlash = supportRing.flash;
     if (impact) addEffect({ color: '#ffffff' }, 'impact', feedbackTuning.impact, { x: impact.x, y: impact.y });
-    if (game.preview) return;
+    if (game.preview) return dealt;
     addHitLabel(enemy, dealt, '#d9f7f2');
     if (enemy.hp === 0) defeat(enemy);
     else if (enemy.type === 'boss') updateBossArmor(enemy);
+    return dealt;
   }
 
   function addHitLabel(point, amount, color) {
@@ -4569,6 +4718,10 @@
       vertical: 370,
     }[item.attack] ?? 540;
     const points = [[center, y]];
+    if (item.attack === 'sword') {
+      const radius = weaponTuning.sword.radius[mode][weaponStage(level, enhanced)];
+      points[0] = [x + radius * .35, y + radius * .65];
+    }
     if (item.attack === 'chain') points.push([312, y - 49], [352, y + 52], [385, y - 12], [510, y - 62], [600, y + 51], [682, y - 20]);
     if (item.attack === 'laser') points.push([690, y]);
     if (item.attack === 'stigma') points.push([210, y - 58], [615, y - 53], [295, y + 53], [560, y + 59]);
@@ -4602,6 +4755,7 @@
       const dt = Math.min(.01, age - run.time);
       run.time += dt;
       updateVolleys(dt);
+      for (const enemy of run.enemies) updateForcedMove(enemy, dt);
       updateDamageZones(dt);
       updateShots(dt);
       updateVisuals(dt);

@@ -3990,7 +3990,7 @@
       resetAbilityBuffs();
       if (game.phase < finalPhase) return openShop();
     }
-    carry = game.credits;
+    carry = Math.max(0, game.credits);
     get('result-phase').textContent = `RESULT / PHASE ${phaseLabel()}`;
     get('result-heading').textContent = heading;
     get('result-time').textContent = formatClock(game.playTime);
@@ -4004,10 +4004,10 @@
   }
 
   function endRunCredits() {
-    if (game.transition?.kind !== 'boss-defeat') return game.credits;
+    if (game.transition?.kind !== 'boss-defeat') return Math.max(0, game.credits);
     const bonus = abilityEffect('credit');
     const pending = game.coins.reduce((units, coin) => units + creditUnits(coin.value, bonus), game.creditRemainder);
-    return game.credits + Math.floor(pending / 10000);
+    return Math.max(0, game.credits + Math.floor(pending / 10000));
   }
 
   function renderResult() {

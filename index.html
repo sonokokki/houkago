@@ -761,7 +761,7 @@
     blast: { offset: [47, 60], radius: [[60, 80], [120, 150, 180]] },
     vertical: { speed: 570, life: [.62, .77], radius: [[24, 36], [45, 65, 85]], seedRadius: 5 },
     laser: { speed: 920, life: 1.15, length: [[310, 310], [440, 440, 660]], radius: [[4, 6], [8, 12, 18]] },
-    chain: { speed: 780, life: 2.6, range: [[240, 290], [240, 265, 290]], enhancedCount: [2, 3, 4], hops: [[3, 5], [5, 6, 7]] },
+    chain: { speed: 780, straightLife: 2.6, range: [[600, 700], [600, 750, 900]], enhancedCount: [2, 3, 4], hops: [[3, 5], [5, 6, 7]] },
     stigma: { life: [[1.5, 1.5], [1.8, 2.4, 3]], radius: [[61, 77], [90, 120, 150]], pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [[1, 3], [7, 9, 11]], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
     ricochet: { speed: [480, 600], radius: [7, 10], life: [4, [6, 7, 8]], normalAngle: 30,
@@ -2068,7 +2068,7 @@
         const target = targets.length ? targets[i % targets.length] : null;
         const shotY = y + chainRoundOffset(i, count);
         const angle = target ? Math.atan2(target.y - shotY, target.x - x) : 0;
-        game.shots.push({ ...attack, y: shotY, kind: 'chain', life: profile.life, range, target, angle, approach: { x, y: shotY },
+        game.shots.push({ ...attack, y: shotY, kind: 'chain', life: target ? Infinity : profile.straightLife, range, target, angle, approach: { x, y: shotY },
           straight: !target, hops: profile.hops[mode][size], hits: new Set() });
         if (i === 0 && index === 0) shakeWeapon(attack.spec, enhanced, 'shot', angle);
       }
@@ -3224,9 +3224,10 @@
   }
 
   function updateChain(shot, dt) {
-    const travel = Math.min(dt, shot.life) * weaponTuning.chain.speed;
-    shot.life -= dt;
+    const speed = weaponTuning.chain.speed;
     if (shot.straight) {
+      const travel = Math.min(dt, shot.life) * speed;
+      shot.life = Math.max(0, shot.life - dt);
       const target = firstStraightChainHit(shot, shot.x + travel);
       if (target) chainHit(shot, target);
       return;
@@ -3239,7 +3240,7 @@
     if (!target) { shot.life = 0; return; }
     const gap = distance(shot, target);
     if (gap) shot.angle = Math.atan2(target.y - shot.y, target.x - shot.x);
-    const fraction = gap ? Math.min(1, travel / gap) : 1;
+    const fraction = gap ? Math.min(1, speed * dt / gap) : 1;
     shot.x += (target.x - shot.x) * fraction;
     shot.y += (target.y - shot.y) * fraction;
     if (fraction === 1) chainHit(shot, target, impactPoint(shot.approach, shot, target, weaponTuning.projectileRadius));
@@ -3253,8 +3254,8 @@
     shot.hops -= 1;
     shot.target = shot.hops > 0 ? nextChainTarget(shot, target) : null;
     shot.approach = { x: shot.x, y: shot.y };
-    if (!shot.target) shot.life = 0;
-    else shot.angle = Math.atan2(shot.target.y - shot.y, shot.target.x - shot.x);
+    shot.life = shot.target ? Infinity : 0;
+    if (shot.target) shot.angle = Math.atan2(shot.target.y - shot.y, shot.target.x - shot.x);
   }
 
   function updateDamageZones(dt) {

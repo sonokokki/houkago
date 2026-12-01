@@ -765,7 +765,7 @@
     stigma: { life: [[1.5, 1.5], [1.8, 2.4, 3]], radius: [[61, 77], [90, 120, 150]], pullSpeed: 105, pulseInterval: .3 },
     punish: { life: 1.1, count: [[1, 3], [7, 9, 11]], spacing: [13, 19], damageScale: [.89, .46], spawnOffset: 72 },
     ricochet: { speed: [480, 600], radius: [7, 10], life: [4, [6, 7, 8]], normalAngle: 30,
-      enhancedAngles: [[15], [-20, 20], [-55, 12, 55]], flash: .10 },
+      enhancedAngles: [[-20, 20], [-35, 15, 45], [-48, -20, 20, 48]], flash: .10 },
     boomerang: { normalRadius: [12, 15.6], enhancedRadius: 22, duration: 2.4, speedPerCatch: .05,
       damagePerCatch: [.40, .50, .60], damageGrowthCap: 4,
       catchRadius: 36, returnEndX: -24, forward: [280, 480], bulge: [60, 160] },
@@ -876,7 +876,7 @@
     { id: 'stigma', price: 11, name: 'あまいスティグマ', text: 'ランダムな位置に持続ダメージ領域を置く', specialText: '大型の領域が敵を中心へ引き寄せる', color: '#eea98e', subOpacity: .88, attack: 'stigma', interval: 2.375, damage: 14, ct: 12, special: { volleys: 1 } },
     { id: 'punish', price: 13, name: 'パニッシュメント', text: '現在HPが最も高い敵の背後から攻撃する', specialText: '同じ敵の背後から多数の弾で集中砲火する', color: '#ff988a', attack: 'punish', interval: 1.7, damage: 47, ct: 10.5, special: { volleys: 1 } },
     { id: 'sword', price: 15, name: '弱空後', text: '斬り上げと振り下ろしの2段剣技', specialText: '斬り上げ、反転から前を向く瞬間に空後', color: '#83f4ce', attack: 'sword', interval: 2, damage: 35, ct: 10.5, special: { volleys: 2, delay: weaponTuning.sword.enhancedDelay } },
-    { id: 'ricochet', price: 15, name: '傘影', text: '画面端で反射する貫通金属弾', specialText: 'Lvに応じて大型の反射弾を1〜3発発射', color: '#b9c2c9', attack: 'ricochet', interval: 2.5, damage: 16, ct: 12, special: { volleys: 1 } },
+    { id: 'ricochet', price: 15, name: '傘影', text: '画面端で反射する貫通金属弾', specialText: 'Lvに応じて大型の反射弾を2〜4発発射', color: '#b9c2c9', attack: 'ricochet', interval: 2.5, damage: 16, ct: 12, special: { volleys: 1 } },
     { id: 'boomerang', price: 17, name: '寝ても覚めても', text: '貫通ブーメラン。戻ってくる弾をキャッチすると加速して再投擲', specialText: '大型ブーメラン。キャッチで加速し、4回目まで威力が上がり、弾の色も変わる', color: '#a8bedc', attack: 'boomerang', interval: 4, damage: 30, ct: 12, special: { volleys: 1 } },
     { id: 'deception', price: 17, name: 'DECEPTION', text: '他の武器が最後に発動した通常攻撃をコピー', specialText: '最後の強化攻撃をコピー', color: '#dee7ff' },
   ];
